@@ -1,0 +1,19 @@
+// Merge inside match /databases/{database}/documents { ... }
+// Bookmark rules remain unchanged: users/{uid}/savedShops is NOT a follower relationship.
+match /users/{userId}/followedShops/{shopId} {
+  allow read, create, update, delete: if request.auth != null && request.auth.uid == userId;
+}
+
+match /shops/{shopId}/followers/{userId} {
+  // A customer can manage only their own follower-membership document.
+  // Do not allow public follower-list reads; follower totals remain hidden.
+  allow get, create, update, delete: if request.auth != null && request.auth.uid == userId;
+  allow list: if false;
+}
+
+match /shops/{shopId}/notificationCampaigns/{campaignId} {
+  // Campaign writes are performed by Cloud Functions (Admin SDK bypasses rules).
+  allow read: if request.auth != null
+    && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+  allow create, update, delete: if false;
+}

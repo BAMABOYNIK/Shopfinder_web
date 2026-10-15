@@ -1,0 +1,9 @@
+// Phase 10 guidance
+// Do not allow customers to directly change these fields on product documents:
+// generalAttributes.viewCount
+// generalAttributes.wishlistCount
+// generalAttributes.enquiryCount
+//
+// They are now updated through the authenticated updateProductEngagement
+// callable Cloud Function. Merge this restriction into your existing product
+// update rule while preserving shop-owner product editing permissions.

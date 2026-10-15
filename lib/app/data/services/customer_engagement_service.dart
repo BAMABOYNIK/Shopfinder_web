@@ -1,0 +1,248 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+
+import '../models/product_model.dart';
+import '../models/shop_model.dart';
+import 'customer_personalization_service.dart';
+
+class CustomerEngagementService {
+  CustomerEngagementService._();
+  static final CustomerEngagementService instance = CustomerEngagementService._();
+
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseFunctions _functions = FirebaseFunctions.instance;
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  CollectionReference<Map<String, dynamic>>? _userCollection(String name) {
+    final uid = _uid;
+    if (uid == null) return null;
+    return _db.collection('users').doc(uid).collection(name);
+  }
+
+  Stream<Set<String>> wishlistIds() {
+    final ref = _userCollection('wishlist');
+    if (ref == null) return Stream.value(<String>{});
+    return ref.snapshots().map((s) => s.docs.map((d) => d.id).toSet());
+  }
+
+  Stream<Set<String>> savedShopIds() {
+    final ref = _userCollection('savedShops');
+    if (ref == null) return Stream.value(<String>{});
+    return ref.snapshots().map((s) => s.docs.map((d) => d.id).toSet());
+  }
+
+  Stream<Set<String>> followedShopIds() {
+    final ref = _userCollection('followedShops');
+    if (ref == null) return Stream.value(<String>{});
+    return ref.snapshots().map((s) => s.docs.map((d) => d.id).toSet());
+  }
+
+  Future<bool> isFollowingShop(String shopId) async {
+    final ref = _userCollection('followedShops');
+    if (ref == null) return false;
+    return (await ref.doc(shopId).get()).exists;
+  }
+
+  Future<bool> isWishlisted(String productId) async {
+    final ref = _userCollection('wishlist');
+    if (ref == null) return false;
+    return (await ref.doc(productId).get()).exists;
+  }
+
+  /// Toggles [product] in the signed-in user's wishlist and returns the
+  /// authoritative state after the write (`true` = wishlisted).
+  ///
+  /// Returning the state lets product cards update optimistically while still
+  /// reconciling with Firestore if another widget/device changed the same item.
+  Future<bool> toggleWishlist(ProductModel product) async {
+    final ref = _userCollection('wishlist');
+    if (ref == null) throw StateError('Please sign in to use wishlist.');
+
+    final productId = product.productId.trim();
+    if (productId.isEmpty) {
+      throw StateError('This product cannot be wishlisted because its ID is missing.');
+    }
+
+    final doc = ref.doc(productId);
+    final exists = (await doc.get()).exists;
+    final nextState = !exists;
+    final batch = _db.batch();
+
+    if (exists) {
+      batch.delete(doc);
+    } else {
+      batch.set(doc, {
+        'productId': productId,
+        'shopId': product.shopId,
+        'productName': product.productName,
+        'mainImage': product.mainImage,
+        'addedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    // The wishlist write is the user-facing action. Analytics/personalization
+    // are best-effort and must never make a successful wishlist write look
+    // like a failure in the UI.
+    await batch.commit();
+    await _syncMetric(productId, 'wishlistCount');
+    if (nextState) {
+      try {
+        await CustomerPersonalizationService.instance
+            .recordProductSignal(product, event: 'wishlist');
+      } catch (_) {
+        // Keep the wishlist action successful if personalization is delayed.
+      }
+    }
+
+    return nextState;
+  }
+
+  Future<void> recordProductView(ProductModel product) async {
+    final ref = _userCollection('recentViews');
+    final batch = _db.batch();
+    // Product view count is server-owned.
+    if (ref != null) {
+      batch.set(ref.doc(product.productId), {
+        'productId': product.productId,
+        'shopId': product.shopId,
+        'productName': product.productName,
+        'mainImage': product.mainImage,
+        'viewedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+    await batch.commit();
+    await _syncMetric(product.productId, 'viewCount');
+    await CustomerPersonalizationService.instance.recordProductSignal(product, event: 'view');
+  }
+
+  Future<void> toggleSavedShop(ShopModel shop) async {
+    final ref = _userCollection('savedShops');
+    if (ref == null) throw StateError('Please sign in to save shops.');
+    final doc = ref.doc(shop.shopId);
+    if ((await doc.get()).exists) {
+      await doc.delete();
+    } else {
+      await doc.set({
+        'shopId': shop.shopId,
+        'shopName': shop.shopName,
+        'shopLogo': shop.shopLogo,
+        'savedAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+
+  /// Follow is intentionally separate from savedShops/bookmarks.
+  /// A followed shop may send package-limited notifications to this user.
+  Future<void> followShop(String shopId, {String source = 'manual'}) async {
+    final uid = _uid;
+    if (uid == null) throw StateError('Please sign in to follow shops.');
+    if (shopId.trim().isEmpty) throw ArgumentError('Shop ID is required.');
+
+    final shopRef = _db.collection('shops').doc(shopId);
+    final shopSnap = await shopRef.get();
+    if (!shopSnap.exists) throw StateError('Shop not found.');
+    final shopData = shopSnap.data() ?? const <String, dynamic>{};
+    final ownerId = shopData['ownerId']?.toString();
+    if (ownerId == uid) return; // Never follow your own shop.
+
+    final userFollowRef = _db
+        .collection('users')
+        .doc(uid)
+        .collection('followedShops')
+        .doc(shopId);
+    final shopFollowerRef = shopRef.collection('followers').doc(uid);
+
+    final data = <String, dynamic>{
+      'shopId': shopId,
+      'shopName': shopData['shopName'],
+      'shopLogo': shopData['shopLogo'],
+      'followedAt': FieldValue.serverTimestamp(),
+      'source': source,
+      'notificationsEnabled': true,
+    };
+
+    final batch = _db.batch();
+    batch.set(userFollowRef, data, SetOptions(merge: true));
+    batch.set(shopFollowerRef, {
+      'userId': uid,
+      'followedAt': FieldValue.serverTimestamp(),
+      'source': source,
+      'notificationsEnabled': true,
+    }, SetOptions(merge: true));
+    await batch.commit();
+  }
+
+  Future<void> unfollowShop(String shopId) async {
+    final uid = _uid;
+    if (uid == null) throw StateError('Please sign in to manage followed shops.');
+
+    final batch = _db.batch();
+    batch.delete(_db
+        .collection('users')
+        .doc(uid)
+        .collection('followedShops')
+        .doc(shopId));
+    batch.delete(_db
+        .collection('shops')
+        .doc(shopId)
+        .collection('followers')
+        .doc(uid));
+    await batch.commit();
+  }
+
+  Future<List<String>> loadOrderedIds(String collection, String orderField) async {
+    final ref = _userCollection(collection);
+    if (ref == null) return const [];
+    final snap = await ref.orderBy(orderField, descending: true).limit(100).get();
+    return snap.docs.map((d) => d.id).toList();
+  }
+  Future<String> createProductEnquiry({
+    required ProductModel product,
+    required ShopModel shop,
+    required String fulfilmentMethod,
+    String? message,
+    int quantity = 1,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw StateError('Please sign in to contact the shop.');
+    final ref = _db.collection('productEnquiries').doc();
+    await ref.set({
+      'enquiryId': ref.id,
+      'userUid': uid,
+      'shopId': shop.shopId,
+      'shopOwnerId': shop.ownerId,
+      'productId': product.productId,
+      'productName': product.productName,
+      'productImage': product.mainImage,
+      'quantity': quantity < 1 ? 1 : quantity,
+      'fulfilmentMethod': fulfilmentMethod,
+      'message': message?.trim(),
+      'status': 'new',
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    await _syncMetric(product.productId, 'enquiryCount', sourceId: ref.id);
+    await CustomerPersonalizationService.instance.recordProductSignal(product, event: 'enquiry');
+    return ref.id;
+  }
+
+  Future<void> _syncMetric(
+    String productId,
+    String metric, {
+    String? sourceId,
+  }) async {
+    try {
+      await _functions.httpsCallable('updateProductEngagement').call({
+        'productId': productId,
+        'metric': metric,
+        if (sourceId != null) 'sourceId': sourceId,
+      });
+    } catch (_) {
+      // The user action itself remains successful even if analytics is delayed.
+      // The callable is idempotent, so a later legitimate sync can safely retry.
+    }
+  }
+
+}

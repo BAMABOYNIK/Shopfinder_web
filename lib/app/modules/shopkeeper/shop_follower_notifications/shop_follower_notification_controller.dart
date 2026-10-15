@@ -1,0 +1,100 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../../../data/services/user_global.dart';
+
+class ShopFollowerNotificationController extends GetxController {
+  final titleController = TextEditingController();
+  final messageController = TextEditingController();
+  final type = 'shop_update'.obs;
+  final isSending = false.obs;
+  final limit = 0.obs;
+  final used = 0.obs;
+  final isLoadingAllowance = true.obs;
+
+  String? get shopId => UserGlobal.instance.shopId;
+  int get remaining => (limit.value - used.value).clamp(0, limit.value).toInt();
+
+  @override
+  void onInit() {
+    super.onInit();
+    loadAllowance();
+  }
+
+  @override
+  void onClose() {
+    titleController.dispose();
+    messageController.dispose();
+    super.onClose();
+  }
+
+  Future<void> loadAllowance() async {
+    final id = shopId;
+    if (id == null || id.isEmpty) return;
+    isLoadingAllowance.value = true;
+    try {
+      final doc = await FirebaseFirestore.instance.collection('shops').doc(id).get();
+      final data = doc.data() ?? const <String, dynamic>{};
+      final limits = Map<String, dynamic>.from(data['categoryLimits'] as Map? ?? const {});
+      limit.value = _toInt(limits['notifications']);
+      used.value = _toInt(data['notificationUsage']);
+    } finally {
+      isLoadingAllowance.value = false;
+    }
+  }
+
+  int _toInt(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  Future<void> send() async {
+    final id = shopId;
+    final title = titleController.text.trim();
+    final message = messageController.text.trim();
+    if (id == null || id.isEmpty) {
+      Get.snackbar('Shop required', 'No shop is linked to this account.');
+      return;
+    }
+    if (title.isEmpty || message.isEmpty) {
+      Get.snackbar('Missing details', 'Enter both a title and message.');
+      return;
+    }
+    if (title.length > 60 || message.length > 250) {
+      Get.snackbar('Message too long', 'Title can be 60 characters and message 250 characters.');
+      return;
+    }
+    if (limit.value <= 0 || remaining <= 0) {
+      Get.snackbar('Package limit reached', 'No follower notifications remain in the active package.');
+      return;
+    }
+
+    isSending.value = true;
+    try {
+      final result = await FirebaseFunctions.instance
+          .httpsCallable('sendShopFollowerNotification')
+          .call({
+        'shopId': id,
+        'type': type.value,
+        'title': title,
+        'message': message,
+      });
+      final data = Map<String, dynamic>.from(result.data as Map);
+      used.value = _toInt(data['used']);
+      limit.value = _toInt(data['limit']);
+      titleController.clear();
+      messageController.clear();
+      Get.back();
+      Get.snackbar('Notification sent', 'Your followed customers have been notified.');
+    } on FirebaseFunctionsException catch (e) {
+      Get.snackbar('Unable to send', e.message ?? e.code);
+      await loadAllowance();
+    } catch (e) {
+      Get.snackbar('Unable to send', e.toString());
+    } finally {
+      isSending.value = false;
+    }
+  }
+}

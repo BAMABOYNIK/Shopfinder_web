@@ -1,0 +1,19 @@
+{
+  "projects": {
+    "default": "shopapp-cf253"
+  },
+  "targets": {
+    "shopapp-cf253": {
+      "hosting": {
+        "app": [
+          "shopapp-cf253"
+        ],
+        "shopfinder": [
+          "shopfinder"
+        ]
+      }
+    }
+  },
+  "etags": {},
+  "dataconnectEmulatorConfig": {}
+}

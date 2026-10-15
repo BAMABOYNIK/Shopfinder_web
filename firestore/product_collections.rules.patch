@@ -1,0 +1,11 @@
+// Merge this block inside `match /databases/{database}/documents`, at the
+// same level as your other top-level collection matches.
+// It allows signed-in customers to read a shop's collection structure and
+// the authenticated shop owner to manage it. Adjust the ownership field if
+// your production rules
+// use a different owner mapping.
+match /shops/{shopId}/productCollections/{collectionId} {
+  allow read: if request.auth != null;
+  allow create, update, delete: if request.auth != null
+    && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+}

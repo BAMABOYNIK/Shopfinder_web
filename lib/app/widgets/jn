@@ -1,0 +1,10 @@
+Get.snackbar(
+                'Coming Soon',
+                'Orders will be available soon',
+                snackPosition: SnackPosition.TOP,
+                backgroundColor: Colors.white,
+                colorText: Colors.black87,
+                margin: const EdgeInsets.all(12),
+                borderRadius: 12,
+                duration: const Duration(seconds: 2),
+              );
