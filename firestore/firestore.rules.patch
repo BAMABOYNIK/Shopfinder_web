@@ -1,0 +1,25 @@
+// Merge these rules into your existing firestore.rules.
+// Do not replace unrelated rules.
+
+match /users/{userId}/payoutMethods/{methodId} {
+  // The app may display masked values, verification state and provider metadata.
+  allow read: if request.auth != null && request.auth.uid == userId;
+
+  // Creation, verification, default changes and deletion are Cloud Functions only.
+  allow create, update, delete: if false;
+}
+
+match /verificationLogs/{logId} {
+  allow read, write: if false;
+}
+
+match /payoutBatches/{batchId} {
+  allow read, write: if request.auth != null
+    && request.auth.token.admin == true;
+}
+
+// Keep redeemRequests client writes disabled. Withdrawals must be created and
+// reconciled only by trusted Cloud Functions.
+match /redeemRequests/{requestId} {
+  allow create, update, delete: if false;
+}

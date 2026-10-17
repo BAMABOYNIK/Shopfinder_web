@@ -1,0 +1,22 @@
+// Merge these match blocks inside your existing:
+// match /databases/{database}/documents { ... }
+
+match /users/{userId}/personalization/{documentId} {
+  allow read, create, update: if request.auth != null && request.auth.uid == userId;
+  allow delete: if false;
+}
+
+match /users/{userId}/behaviorEvents/{eventId} {
+  allow read, create: if request.auth != null && request.auth.uid == userId;
+  allow update, delete: if false;
+}
+
+match /users/{userId}/searchHistory/{searchId} {
+  allow read, create, update, delete:
+      if request.auth != null && request.auth.uid == userId;
+}
+
+match /users/{userId}/availabilityAlerts/{alertId} {
+  allow read, create, update, delete:
+      if request.auth != null && request.auth.uid == userId;
+}

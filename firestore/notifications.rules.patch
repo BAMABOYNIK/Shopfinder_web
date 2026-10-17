@@ -1,0 +1,21 @@
+// Add inside your existing: match /databases/{database}/documents { ... }
+match /users/{userId}/notifications/{notificationId} {
+  // A signed-in user can only view their own notifications.
+  allow read: if request.auth != null && request.auth.uid == userId;
+
+  // Client may only change read-state fields. Notification creation is done
+  // by trusted Cloud Functions through the Admin SDK.
+  allow update: if request.auth != null
+    && request.auth.uid == userId
+    && request.resource.data.diff(resource.data).affectedKeys()
+      .hasOnly(['isRead', 'readAt', 'reminderPending', 'reminderDueAt', 'reminderRepeatMinutes', 'reminderRemaining', 'reminderSetAt']);
+
+  allow create, delete: if false;
+}
+
+
+match /users/{userId}/fcmTokens/{tokenId} {
+  // Each signed-in user manages only the tokens registered by their devices.
+  allow read, create, update, delete: if request.auth != null
+    && request.auth.uid == userId;
+}

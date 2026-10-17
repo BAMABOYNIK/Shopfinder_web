@@ -1,0 +1,33 @@
+/*{
+  "indexes": [
+    {
+      "collectionGroup": "redeemRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "paymentMethod", "order": "ASCENDING"},
+        {"fieldPath": "requestedAt", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "redeemRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "userUid", "order": "ASCENDING"},
+        {"fieldPath": "savedMethodId", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "redeemRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "userUid", "order": "ASCENDING"},
+        {"fieldPath": "requestedAt", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "ASCENDING"}
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
+*/

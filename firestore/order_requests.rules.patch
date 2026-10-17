@@ -1,0 +1,23 @@
+// Merge into firestore.rules. Validate against your existing role helpers.
+match /orderRequests/{orderId} {
+  allow read: if request.auth != null &&
+    (resource.data.userUid == request.auth.uid ||
+     resource.data.shopOwnerId == request.auth.uid ||
+     request.auth.token.admin == true);
+
+  // Orders should be created only when the owning shop accepts an enquiry.
+  allow create: if request.auth != null &&
+    request.resource.data.shopOwnerId == request.auth.uid &&
+    request.resource.data.status == 'confirmed';
+
+  // Customer can cancel only their own confirmed request.
+  allow update: if request.auth != null && (
+    (resource.data.shopOwnerId == request.auth.uid) ||
+    (resource.data.userUid == request.auth.uid &&
+     resource.data.status == 'confirmed' &&
+     request.resource.data.status == 'cancelled') ||
+    request.auth.token.admin == true
+  );
+
+  allow delete: if false;
+}
