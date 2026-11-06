@@ -1,0 +1,21 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "orderRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "shopOwnerId", "order": "ASCENDING"},
+        {"fieldPath": "createdAt", "order": "DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "orderRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "userUid", "order": "ASCENDING"},
+        {"fieldPath": "createdAt", "order": "DESCENDING"}
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

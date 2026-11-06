@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Open {{APP_NAME_HTML}}</title>
+  <script>
+    // Referral links retain the existing Android install-referrer path.
+    // Non-Android visitors use the already implemented Flutter Web registration.
+    const playStoreUrl = {{PLAY_STORE_JSON}};
+    const webAppUrl = {{WEB_APP_JSON}};
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('ref_code') || params.get('ref') || '').trim().toUpperCase();
+    const referral = window.location.pathname === '/register' && /^[A-Z0-9]{8}$/.test(code);
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
+    if (isAndroid) {
+      const referrer = referral
+        ? '&referrer=' + encodeURIComponent(new URLSearchParams({ref_code: code}).toString())
+        : '';
+      window.location.replace(playStoreUrl + referrer);
+    } else {
+      const destination = referral
+        ? webAppUrl + '/register?ref_code=' + encodeURIComponent(code)
+        : webAppUrl;
+      window.location.replace(destination);
+    }
+  </script>
+</head>
+<body>
+  <main>
+    <h1>Open {{APP_NAME_HTML}}</h1>
+    <p>Android: continue with the app. Other devices: continue on the Monomart website.</p>
+    <a href="{{WEB_APP_HTML}}">Continue on the website</a>
+  </main>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "base": "uploaded web ZIP 2f3dcf56-d126-45c6-8ca2-588e2c1feb25.zip",
+  "modified_or_added": [
+    "branding/app_name.json",
+    "tool/sync_app_name.dart",
+    "lib/app/config/app_branding.dart",
+    "functions/app_branding.json",
+    "lib/app/data/services/shopfinder_link_service.dart",
+    "lib/app/data/services/product_sharing_service.dart",
+    "firebase.json",
+    ".firebaserc",
+    "branding/templates/public/index.html",
+    "public/index.html",
+    "functions/product_share_landing.js",
+    "lib/app/routes/app_routes.dart",
+    "functions/test/product_share_landing.test.js",
+    "functions/test/referral_redirect_page.test.js",
+    "MONOMART_MINIMAL_SHARING_CHANGES.md"
+  ]
+}

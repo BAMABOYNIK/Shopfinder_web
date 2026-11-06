@@ -1,0 +1,8 @@
+{
+  "name": "Monomart",
+  "operatorName": "Team {name}",
+  "appBaseUrl": "https://monomart-share.web.app",
+  "legalBaseUrl": "https://monomart-legal.web.app",
+  "playStoreUrl": "https://play.google.com/store/apps/details?id=com.codenest.shopfinder",
+  "webBaseUrl": "https://monomart.web.app"
+}

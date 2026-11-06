@@ -1,0 +1,18 @@
+// MERGE this match block inside your existing:
+// service firebase.storage { match /b/{bucket}/o { ... } }
+// Do not replace your current Storage rules with only this snippet, because
+// ShopFinder already uses Firebase Storage for profile/shop/product images.
+
+match /feedback_reports/{userId}/{reportId}/{fileName} {
+  // A signed-in user can upload/delete only attachments in their own folder.
+  allow create, update: if request.auth != null
+    && request.auth.uid == userId
+    && request.resource.size <= 8 * 1024 * 1024
+    && request.resource.contentType.matches('image/.*');
+
+  allow delete: if request.auth != null && request.auth.uid == userId;
+
+  // The report owner and admins can read the stored image.
+  allow read: if request.auth != null
+    && (request.auth.uid == userId || request.auth.token.admin == true);
+}

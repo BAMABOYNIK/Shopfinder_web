@@ -1,0 +1,55 @@
+# Gradle files
+.gradle/
+.dart_tool/
+build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Log/OS Files
+*.log
+
+# Android Studio generated files and folders
+captures/
+.externalNativeBuild/
+.cxx/
+*.aab
+*.apk
+output-metadata.json
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+
+# Android Profiling
+*.hprof
+
+# Production-only local secrets
+android/key.properties
+**/*.jks
+**/*.keystore
+**/serviceAccountKey.json
+**/*service-account*.json
+**/*service_account*.json
+.env
+.env.*
+!.env.example
+
+.firebase/
+**/node_modules/
+**/.kotlin/
+
+.flutter-plugins-dependencies
+# Python/tool caches
+__pycache__/
+*.py[cod]
+
+# Generated/local Web runtime configuration
+/web/shopfinder_config.js
+/web.env
+/web.env.*
+!/web.env.example

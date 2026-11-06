@@ -1,0 +1,19 @@
+// Merge inside match /databases/{database}/documents {
+match /productEnquiries/{enquiryId} {
+  allow create: if request.auth != null
+    && request.resource.data.userUid == request.auth.uid
+    && request.resource.data.status == 'new';
+
+  allow read: if request.auth != null && (
+    resource.data.userUid == request.auth.uid ||
+    resource.data.shopOwnerId == request.auth.uid ||
+    request.auth.token.admin == true
+  );
+
+  allow update: if request.auth != null && (
+    resource.data.shopOwnerId == request.auth.uid ||
+    request.auth.token.admin == true
+  );
+
+  allow delete: if false;
+}

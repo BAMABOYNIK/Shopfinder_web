@@ -1,0 +1,288 @@
+diff -ruN base_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/customer/customer_widgets/customer_bottom_nav_bar.dart work_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/customer/customer_widgets/customer_bottom_nav_bar.dart
+--- base_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/customer/customer_widgets/customer_bottom_nav_bar.dart	2026-08-25 16:32:31.000000000 +0000
++++ work_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/customer/customer_widgets/customer_bottom_nav_bar.dart	2026-08-25 16:52:52.281090099 +0000
+@@ -15,6 +15,10 @@
+ 
+ class _UserBottomNavBarState extends State<UserBottomNavBar> {
+   int _currentIndex = 0;
++  DateTime? _firstExitBackPressAt;
++  DateTime? _exitPromptShownAt;
++  static const Duration _exitPressWindow = Duration(seconds: 2);
++
+   late final CustomerChromeController _chromeController;
+   late final bool _ownsChromeController;
+ 
+@@ -59,122 +63,39 @@
+     }
+   }
+ 
+-  // ────────────────────────────────────────────────
+-  // Show confirmation dialog before exiting app
+-  // ────────────────────────────────────────────────
+-  Future<bool> _showExitConfirmationDialog() async {
+-    return await showDialog<bool>(
+-          context: context,
+-          barrierDismissible: true, // Allow tap outside to dismiss (as "No")
+-          builder: (context) {
+-            return Dialog(
+-              shape: RoundedRectangleBorder(
+-                borderRadius: BorderRadius.circular(24),
+-              ),
+-              elevation: 12,
+-              backgroundColor: Colors.white,
+-              insetPadding: const EdgeInsets.symmetric(horizontal: 32),
+-              child: Padding(
+-                padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+-                child: Column(
+-                  mainAxisSize: MainAxisSize.min,
+-                  children: [
+-                    // Optional: Icon at top
+-                    Container(
+-                      padding: const EdgeInsets.all(16),
+-                      decoration: BoxDecoration(
+-                        color: Colors.red.withOpacity(0.08),
+-                        shape: BoxShape.circle,
+-                      ),
+-                      child: const Icon(
+-                        Icons.exit_to_app_rounded,
+-                        size: 40,
+-                        color: Colors.redAccent,
+-                      ),
+-                    ),
+-                    const SizedBox(height: 20),
+-
+-                    // Title
+-                    const Text(
+-                      "Exit Application",
+-                      style: TextStyle(
+-                        fontSize: 22,
+-                        fontWeight: FontWeight.w700,
+-                        color: Colors.black87,
+-                      ),
+-                    ),
+-                    const SizedBox(height: 12),
+-
+-                    // Content
+-                    Text(
+-                      "Are you sure you want to leave the app?",
+-                      textAlign: TextAlign.center,
+-                      style: TextStyle(
+-                        fontSize: 16,
+-                        color: Colors.grey.shade700,
+-                        height: 1.4,
+-                      ),
+-                    ),
+-                    const SizedBox(height: 28),
+-
+-                    // Buttons Row
+-                    Row(
+-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+-                      children: [
+-                        // Cancel / No Button
+-                        Expanded(
+-                          child: TextButton(
+-                            onPressed: () => Navigator.of(context).pop(false),
+-                            style: TextButton.styleFrom(
+-                              padding: const EdgeInsets.symmetric(vertical: 14),
+-                              shape: RoundedRectangleBorder(
+-                                borderRadius: BorderRadius.circular(12),
+-                                side: BorderSide(color: Colors.grey.shade400),
+-                              ),
+-                            ),
+-                            child: Text(
+-                              "No, Stay",
+-                              style: TextStyle(
+-                                fontSize: 16,
+-                                fontWeight: FontWeight.w600,
+-                                color: Colors.grey.shade800,
+-                              ),
+-                            ),
+-                          ),
+-                        ),
+-                        const SizedBox(width: 16),
+-
+-                        // Yes / Exit Button
+-                        Expanded(
+-                          child: ElevatedButton(
+-                            onPressed: () => Navigator.of(context).pop(true),
+-                            style: ElevatedButton.styleFrom(
+-                              backgroundColor: Colors.redAccent,
+-                              foregroundColor: Colors.white,
+-                              padding: const EdgeInsets.symmetric(vertical: 14),
+-                              shape: RoundedRectangleBorder(
+-                                borderRadius: BorderRadius.circular(12),
+-                              ),
+-                              elevation: 2,
+-                            ),
+-                            child: const Text(
+-                              "Yes, Exit",
+-                              style: TextStyle(
+-                                fontSize: 16,
+-                                fontWeight: FontWeight.w600,
+-                              ),
+-                            ),
+-                          ),
+-                        ),
+-                      ],
+-                    ),
+-                  ],
+-                ),
+-              ),
+-            );
+-          },
+-        ) ??
+-        false; // Dismissed → treat as false (don't exit)
++  // Three-step accidental-exit protection:
++  // 1st back: arm the sequence.
++  // 2nd back within 2 seconds: show "Press back to exit" for 2 seconds.
++  // 3rd back while that message is active: exit the app.
++  void _handleRootBackPress() {
++    final now = DateTime.now();
++
++    if (_exitPromptShownAt != null &&
++        now.difference(_exitPromptShownAt!) <= _exitPressWindow) {
++      SystemNavigator.pop();
++      return;
++    }
++
++    if (_firstExitBackPressAt != null &&
++        now.difference(_firstExitBackPressAt!) <= _exitPressWindow) {
++      _firstExitBackPressAt = null;
++      _exitPromptShownAt = now;
++
++      final messenger = ScaffoldMessenger.of(context);
++      messenger.hideCurrentSnackBar();
++      messenger.showSnackBar(
++        const SnackBar(
++          content: Text('Press back to exit'),
++          duration: _exitPressWindow,
++          behavior: SnackBarBehavior.floating,
++        ),
++      );
++      return;
++    }
++
++    // The previous sequence expired (or this is the first press).
++    _firstExitBackPressAt = now;
++    _exitPromptShownAt = null;
+   }
+ 
+   @override
+@@ -198,12 +119,8 @@
+             // Optional: if you really want to force route sync (rarely needed)
+             // Get.offNamed(_routes[0]);
+           } else {
+-            // On home → show exit dialog
+-            final bool? shouldExit = await _showExitConfirmationDialog();
+-
+-            if (shouldExit == true) {
+-              SystemNavigator.pop(); // Clean exit
+-            }
++            // On home → require three back presses before exiting.
++            _handleRootBackPress();
+           }
+         },
+         child: Listener(
+diff -ruN base_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_screen.dart work_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_screen.dart
+--- base_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_screen.dart	2026-08-25 16:44:16.000000000 +0000
++++ work_back3/ShopFinders-master-branch-for-work-latest-latestt-2/lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_screen.dart	2026-08-25 16:52:52.345034629 +0000
+@@ -19724,29 +19724,29 @@
+ 
+   ShopDashboardScreen({super.key});
+ 
+-  Future<bool> _showExitConfirmationDialog(BuildContext context) async {
+-    return await showDialog<bool>(
+-          context: context,
+-          barrierDismissible: true,
+-          builder: (dialogContext) => AlertDialog(
+-            shape: RoundedRectangleBorder(
+-              borderRadius: BorderRadius.circular(20),
+-            ),
+-            title: const Text('Exit Application'),
+-            content: const Text('Are you sure you want to leave the app?'),
+-            actions: [
+-              TextButton(
+-                onPressed: () => Navigator.of(dialogContext).pop(false),
+-                child: const Text('Stay'),
+-              ),
+-              FilledButton(
+-                onPressed: () => Navigator.of(dialogContext).pop(true),
+-                child: const Text('Exit'),
+-              ),
+-            ],
++  final _ThreePressExitGate _exitGate = _ThreePressExitGate();
++
++  void _handleRootBackPress(BuildContext context) {
++    final action = _exitGate.registerPress();
++
++    switch (action) {
++      case _BackExitAction.exit:
++        SystemNavigator.pop();
++        return;
++      case _BackExitAction.showPrompt:
++        final messenger = ScaffoldMessenger.of(context);
++        messenger.hideCurrentSnackBar();
++        messenger.showSnackBar(
++          const SnackBar(
++            content: Text('Press back to exit'),
++            duration: Duration(seconds: 2),
++            behavior: SnackBarBehavior.floating,
+           ),
+-        ) ??
+-        false;
++        );
++        return;
++      case _BackExitAction.none:
++        return;
++    }
+   }
+ 
+   @override
+@@ -19760,13 +19760,9 @@
+ 
+     return PopScope(
+       canPop: false,
+-      onPopInvoked: (didPop) async {
++      onPopInvoked: (didPop) {
+         if (didPop) return;
+-
+-        final shouldExit = await _showExitConfirmationDialog(context);
+-        if (shouldExit) {
+-          SystemNavigator.pop();
+-        }
++        _handleRootBackPress(context);
+       },
+       child: Container(
+         decoration: BoxDecoration(gradient: AppColors.appBackgroundGradient),
+@@ -21797,3 +21793,31 @@
+   }
+ }
+ 
++enum _BackExitAction { none, showPrompt, exit }
++
++class _ThreePressExitGate {
++  static const Duration _window = Duration(seconds: 2);
++
++  DateTime? _firstPressAt;
++  DateTime? _promptShownAt;
++
++  _BackExitAction registerPress() {
++    final now = DateTime.now();
++
++    if (_promptShownAt != null &&
++        now.difference(_promptShownAt!) <= _window) {
++      return _BackExitAction.exit;
++    }
++
++    if (_firstPressAt != null &&
++        now.difference(_firstPressAt!) <= _window) {
++      _firstPressAt = null;
++      _promptShownAt = now;
++      return _BackExitAction.showPrompt;
++    }
++
++    _firstPressAt = now;
++    _promptShownAt = null;
++    return _BackExitAction.none;
++  }
++}
