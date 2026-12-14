@@ -6,9 +6,10 @@ import 'package:shopfinder/app/utils/app_colors.dart';
 
 import '../../../../widgets/custom_button.dart';
 
-class MultiSelectCategoryBottomSheet extends StatelessWidget {
+class MultiSelectCategoryBottomSheet extends StatefulWidget {
   final List<Map<String, dynamic>> allCategories;
   final RxList<Map<String, dynamic>> selectedCategories;
+  final VoidCallback? onOther;
   final Function(Map<String, dynamic>) onToggle;
 
   const MultiSelectCategoryBottomSheet({
@@ -16,7 +17,15 @@ class MultiSelectCategoryBottomSheet extends StatelessWidget {
     required this.allCategories,
     required this.selectedCategories,
     required this.onToggle,
+    this.onOther,
   });
+
+  @override
+  State<MultiSelectCategoryBottomSheet> createState() => _CategoryPickerState();
+}
+
+class _CategoryPickerState extends State<MultiSelectCategoryBottomSheet> {
+  String query = '';
 
   @override
   Widget build(BuildContext context) {
@@ -48,53 +57,48 @@ class MultiSelectCategoryBottomSheet extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          Expanded(
-            child:
-                allCategories.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : Obx(() {
-                      // We access .length here → helps Obx track the list better
-                      final _ =
-                          selectedCategories
-                              .length; // ← trick to force dependency
-
-                      return ListView.builder(
-                        itemCount: allCategories.length,
-                        itemBuilder: (context, index) {
-                          final cat = allCategories[index];
-                          final isSelected = selectedCategories.any(
-                            (c) => c['categoryId'] == cat['categoryId'],
-                          );
-
-                          return ListTile(
-                            leading: Icon(
-                              Icons.storefront,
-                              color:
-                                  isSelected ? AppColors.primary : Colors.grey,
-                            ),
-                            title: Text(
-                              cat['categoryName'] ?? 'Unknown',
-                              style: const TextStyle(fontSize: 16),
-                            ),
-                            trailing: Icon(
-                              isSelected
-                                  ? Icons.check_circle
-                                  : Icons.radio_button_unchecked,
-                              color:
-                                  isSelected ? AppColors.primary : Colors.grey,
-                            ),
-                            onTap: () {
-                              onToggle(cat);
-
-                              // Very important in bottom sheets → forces notification
-                              selectedCategories.refresh();
-                            },
-                          );
-                        },
-                      );
-                    }),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              decoration: const InputDecoration(
+                labelText: 'Search categories',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+            ),
           ),
-
+          Expanded(
+            child: Obx(() {
+              final selected = widget.selectedCategories.toList();
+              final matches = widget.allCategories.where((cat) =>
+                  (cat['categoryName'] ?? '').toString().toLowerCase().contains(query)).toList();
+              if (matches.isEmpty) return const Center(child: Text('No matching categories'));
+              return ListView.builder(
+                itemCount: matches.length,
+                itemBuilder: (context, index) {
+                  final cat = matches[index];
+                  final isSelected = selected.any((c) => c['categoryId'] == cat['categoryId']);
+                  return ListTile(
+                    leading: const Icon(Icons.storefront),
+                    title: Text(cat['categoryName'] ?? 'Unknown'),
+                    trailing: Icon(
+                      isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
+                      color: isSelected ? AppColors.primary : Colors.grey,
+                    ),
+                    onTap: () => widget.onToggle(cat),
+                  );
+                },
+              );
+            }),
+          ),
+          if (widget.onOther != null)
+            TextButton(
+              onPressed: () {
+                Get.back();
+                widget.onOther!();
+              },
+              child: const Text('Other — describe your shop'),
+            ),
           const SizedBox(height: 16),
 
           Padding(

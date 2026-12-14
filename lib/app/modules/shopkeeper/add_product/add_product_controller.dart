@@ -1,4 +1,5 @@
 // lib/modules/shopkeeper/add_product/add_product_controller.dart
+import '../../../data/models/shop_category_request.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
@@ -210,7 +211,7 @@ class AddProductController extends GetxController {
     try {
       productName.text = originalProduct!.productName ?? '';
       selectedCategory.value = ShopGlobal.instance.shopCategories!.firstWhere(
-        (cat) => cat['categoryId'] == originalProduct!.categoryId,
+        (cat) => ShopCategoryRequest.matches(cat, originalProduct!.categoryId),
       );
 
       // General attributes

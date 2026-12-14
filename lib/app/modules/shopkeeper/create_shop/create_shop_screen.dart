@@ -344,6 +344,7 @@ class CreateShopScreen extends StatelessWidget {
                 allCategories: controller.allCategories,
                 selectedCategories: controller.selectedCategories,
                 onToggle: controller.toggleCategory,
+                onOther: () => controller.useOther.value = true,
               ),
               isScrollControlled: true,
               backgroundColor: Colors.transparent,
@@ -377,6 +378,23 @@ class CreateShopScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Other — describe your shop'),
+          value: controller.useOther.value,
+          onChanged: (value) => controller.useOther.value = value ?? false,
+        ),
+        if (controller.useOther.value)
+          TextField(
+            controller: controller.otherName,
+            maxLength: 80,
+            decoration: const InputDecoration(
+              labelText: 'Shop type',
+              hintText: 'e.g. Watch repair',
+              helperText: 'Shown on your shop profile.',
+            ),
+          ),
 
         // Selected Categories Preview (Grid)
         if (controller.selectedCategories.isNotEmpty) ...[

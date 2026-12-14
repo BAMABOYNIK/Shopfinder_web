@@ -1,3 +1,4 @@
+import '../../../data/models/shop_category_request.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -241,7 +242,10 @@ class ProductListController extends GetxController {
     }
 
     if (selectedCategoryId.value.isNotEmpty) {
-      list = list.where((p) => p.categoryId == selectedCategoryId.value).toList();
+      final category = shopCategories.firstWhereOrNull(
+        (item) => item['categoryId'] == selectedCategoryId.value);
+      list = list.where((p) => p.categoryId == selectedCategoryId.value ||
+          (category != null && ShopCategoryRequest.matches(category, p.categoryId))).toList();
     }
     if (selectedCollectionId.value.isNotEmpty) {
       list = list.where((p) => p.collectionId == selectedCollectionId.value).toList();
@@ -300,7 +304,7 @@ class ProductListController extends GetxController {
   String getCategoryName(String categoryId) {
     try {
       return shopCategories.firstWhere(
-        (cat) => cat['categoryId'] == categoryId,
+        (cat) => ShopCategoryRequest.matches(cat, categoryId),
         orElse: () => {'categoryName': 'Unknown'},
       )['categoryName'];
     } catch (_) {

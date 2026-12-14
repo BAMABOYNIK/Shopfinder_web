@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/modules/admin/category_requests/category_requests_screen.dart';
 // lib/modules/shopkeeper/shop_settings/shop_settings_screen.dart
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -37,6 +38,7 @@ class ShopSettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 10),
         children: [
+        const CategoryRequestsTile(),
           // Shop Management Section
           _buildSectionTitle("Shop Management"),
           _buildSettingTile(

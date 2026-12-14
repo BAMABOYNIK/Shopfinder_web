@@ -34,6 +34,7 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
       <Map<String, dynamic>>[].obs;
   final List<Map<String, dynamic>> _allCategories = <Map<String, dynamic>>[];
 
+  late final Set<String> _initialCategoryIds;
   bool _isLoadingCategories = false;
   bool _isSaving = false;
   bool _isOpen = true;
@@ -59,6 +60,7 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
           .map((item) => Map<String, dynamic>.from(item))
           .toList(),
     );
+    _initialCategoryIds = _selectedCategories.map((item) => item['categoryId'].toString()).toSet();
     _isOpen = _shop.isOpen;
     _cardContentMode =
         (_shop.shopCardContentMode ?? '').toLowerCase() == 'insights'
@@ -150,11 +152,9 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
 
     setState(() => _isSaving = true);
     try {
-      await _firestore.collection('shops').doc(shopId).update({
+      final ref = _firestore.collection('shops').doc(shopId);
+      final fields = <String, dynamic>{
         'shopName': _shopNameController.text.trim(),
-        'shopCategories': _selectedCategories
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList(),
         'subCategory': _subCategoryController.text.trim(),
         'shopPhone': _phoneController.text.trim(),
         'email': _emailController.text.trim(),
@@ -162,7 +162,26 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
         'shopCardContentMode': _cardContentMode,
         'isOpen': _isOpen,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      final selectedIds = _selectedCategories.map((item) => item['categoryId'].toString()).toSet();
+      final removed = _initialCategoryIds.difference(selectedIds);
+      final added = selectedIds.difference(_initialCategoryIds);
+      if (removed.isEmpty && added.isEmpty) {
+        await ref.update(fields);
+      } else {
+        await _firestore.runTransaction<void>((tx) async {
+          final record = (await tx.get(ref)).data();
+          final categories = List<dynamic>.of(record?['shopCategories'] ?? []);
+          categories.removeWhere((item) => item is Map && removed.contains(item['categoryId']));
+          for (final item in _selectedCategories) {
+            if (added.contains(item['categoryId']) && !categories.any(
+                (c) => c is Map && c['categoryId'] == item['categoryId'])) {
+              categories.add(item);
+            }
+          }
+          tx.update(ref, {...fields, 'shopCategories': categories});
+        });
+      }
 
       await _reloadShop();
       if (!mounted) return;

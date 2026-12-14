@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../data/models/shop_model.dart';
+import '../../../data/models/shop_category_request.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/location_service.dart';
 import '../../../data/services/storage_service.dart';
@@ -23,6 +24,8 @@ class CreateShopController extends GetxController {
   final shopPhone = TextEditingController();
   final shopEmail = TextEditingController();
   final shopDescription = TextEditingController();
+  final useOther = false.obs;
+  final otherName = TextEditingController();
   final subCategory = TextEditingController();
 
   // Step 2 - Categories
@@ -68,6 +71,7 @@ class CreateShopController extends GetxController {
     shopEmail.dispose();
     shopDescription.dispose();
     subCategory.dispose();
+    otherName.dispose();
 
     super.onClose();
   }
@@ -281,7 +285,12 @@ class CreateShopController extends GetxController {
   }
 
   bool _validateStep2() {
-    if (selectedCategories.isEmpty) {
+    if (useOther.value && (ShopCategoryRequest.clean(otherName.text).isEmpty ||
+        ShopCategoryRequest.clean(otherName.text).length > 80)) {
+      Get.snackbar('Shop type required', 'Enter a shop type of up to 80 characters.');
+      return false;
+    }
+    if (!useOther.value && selectedCategories.isEmpty) {
       Get.snackbar(
         "Required",
         "Please select at least one category",
@@ -412,6 +421,20 @@ class CreateShopController extends GetxController {
         ),
       );
 
+      final categories = selectedCategories.toList();
+      var needsReview = false;
+      if (useOther.value) {
+        final name = ShopCategoryRequest.clean(otherName.text);
+        final existing = allCategories.firstWhereOrNull((item) =>
+            ShopCategoryRequest.key(item['categoryName'] ?? '') ==
+            ShopCategoryRequest.key(name));
+        if (existing == null) {
+          categories.add({'categoryId': 'LOCAL_$shopId', 'categoryName': name});
+          needsReview = true;
+        } else if (!categories.any((item) => item['categoryId'] == existing['categoryId'])) {
+          categories.add(existing);
+        }
+      }
       // Create ShopModel instance
       final shop = ShopModel(
         shopId: shopId,
@@ -419,7 +442,7 @@ class CreateShopController extends GetxController {
         referredBy: UserGlobal.instance.referredBy,
         referredByUserId: UserGlobal.instance.referredByUserId,
         shopName: shopName.text.trim(),
-        shopCategories: selectedCategories,
+        shopCategories: categories,
         subCategory: subCategory.text.trim(),
         shopPhone: shopPhone.text.trim(),
         email: shopEmail.text.trim(),
@@ -464,7 +487,7 @@ class CreateShopController extends GetxController {
       );
 
       // SAVE USING FIRESTORE SERVICE
-      await FirestoreService().createShop(shop);
+      await FirestoreService().createShop(shop, categoryReviewPending: needsReview);
 
       // Update user with shopId
       await FirebaseFirestore.instance

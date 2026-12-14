@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/modules/admin/category_requests/category_requests_screen.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get_core/src/get_main.dart';
@@ -41,6 +42,7 @@ class HelpSupportScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+        const CategoryRequestsTile(),
               // Welcome / Greeting message
               Container(
                 padding: const EdgeInsets.all(16),

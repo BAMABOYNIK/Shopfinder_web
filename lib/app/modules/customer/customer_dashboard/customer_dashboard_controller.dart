@@ -558,6 +558,12 @@ class CustomerDashboardController extends GetxController {
         bestScore = 65;
       }
 
+      final categoryMatch = (shop.shopCategories ?? const []).whereType<Map>().any(
+        (category) => (category['categoryName'] ?? category['name'] ?? '')
+            .toString().toLowerCase().contains(lowerQuery),
+      );
+      if (categoryMatch) bestScore = math.max(bestScore, 60.0);
+
       if (city.toLowerCase().contains(lowerQuery)) {
         bestScore = math.max(bestScore, 35.0);
       }
@@ -665,6 +671,11 @@ class CustomerDashboardController extends GetxController {
     }
 
     _refreshDebounce?.cancel();
+    try {
+      categories.assignAll(await firestore.getAllCategories());
+    } catch (_) {
+      // Keep the current catalog when refreshing offline.
+    }
     await _refreshShops();
   }
 

@@ -475,6 +475,12 @@ service cloud.firestore {
     // SHOPS
     // ================================================================
 
+    function validSuggestedCategory(category, shopId) {
+      return category.categoryId == 'LOCAL_' + shopId
+        && category.categoryName is string
+        && category.categoryName.size() > 0 && category.categoryName.size() <= 80;
+    }
+
     match /shops/{shopId} {
       // Marketplace discovery data is public in the current app.
       allow read: if true;
@@ -491,6 +497,7 @@ service cloud.firestore {
           'referredBy',
           'referredByUserId',
           'shopName',
+          'categoryReviewPending',
           'shopCategories',
           'subCategory',
           'shopPhone',
@@ -512,6 +519,12 @@ service cloud.firestore {
           'categoryLimits'
         ])
         && request.resource.data.is_deleted == false
+        && (!('categoryReviewPending' in request.resource.data)
+          || (request.resource.data.categoryReviewPending == true
+            && request.resource.data.shopCategories is list
+            && request.resource.data.shopCategories.size() > 0
+            && validSuggestedCategory(request.resource.data.shopCategories[
+              request.resource.data.shopCategories.size() - 1], shopId)))
         && request.resource.data.shopVerified == false
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.referredBy ==
           request.resource.data.referredBy

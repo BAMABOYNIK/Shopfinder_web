@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/modules/admin/category_requests/category_requests_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'discovery_configuration_controller.dart';
@@ -16,6 +17,7 @@ class DiscoveryConfigurationScreen extends GetView<DiscoveryConfigurationControl
       padding: const EdgeInsets.fromLTRB(12,12,12,100),
       onReorder: controller.move,
       header: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children:[
+        const CategoryRequestsTile(),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('Initial products loaded: ${controller.initialProductLoadLimit.value}'),

@@ -189,6 +189,7 @@ class FirestoreService {
               'categoryId': doc.id,
             }),
           )
+          .where((category) => category.isDeleted != true)
           .toList();
     } catch (e) {
       throw Exception("Fetching categories failed: $e");
@@ -198,9 +199,12 @@ class FirestoreService {
   // ----------------------------------------------------------------------
   // 🔵 SHOP CRUD
   // ----------------------------------------------------------------------
-  Future<void> createShop(ShopModel shop) async {
+  Future<void> createShop(ShopModel shop, {bool categoryReviewPending = false}) async {
     try {
-      await _db.collection("shops").doc(shop.shopId).set(shop.toMap());
+      await _db.collection("shops").doc(shop.shopId).set({
+        ...shop.toMap(),
+        if (categoryReviewPending) 'categoryReviewPending': true,
+      });
     } catch (e) {
       throw Exception("Create shop failed: $e");
     }
