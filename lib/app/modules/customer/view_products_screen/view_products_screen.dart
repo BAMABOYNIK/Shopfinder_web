@@ -1569,7 +1569,7 @@ class _TopToolbar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Hello, ${UserGlobal.instance.fullName ?? 'Guest'}! ',
+                    ' ${UserGlobal.instance.fullName ?? 'Guest'} ',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

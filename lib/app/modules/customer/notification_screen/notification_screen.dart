@@ -18,13 +18,14 @@ class NotificationScreen extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(gradient: AppColors.appBackgroundGradient),
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: Colors.white,//Colors.transparent,
         appBar: AppBar(
+          leading: const BackButton(color: Colors.white),
           title: const Text('Notifications', style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
           ),),
-          backgroundColor: AppColors.success.withOpacity(0.65),
+          backgroundColor: AppColors.success.withOpacity(0.80),
           foregroundColor: Colors.white,
           actions: [
             if (kIsWeb) IconButton(icon: const Icon(Icons.notifications_active), tooltip: 'Enable browser notifications',
