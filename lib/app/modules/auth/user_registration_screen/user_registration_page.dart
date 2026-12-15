@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:shopfinder/app/utils/navigation_helper.dart';
+import 'package:shopfinder/app/routes/app_routes.dart';
 
 import '../../../../widgets/CustomTextField.dart';
 import '../../../utils/app_colors.dart';
@@ -34,8 +34,6 @@ class UserRegistrationPage extends GetView<UserRegistrationController> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Get.back(),),
-        /*  onPressed: () => NavigationHelper.safeBack(),
-        ),*/
         title: const Text(
           "Create Account",
           style: TextStyle(
@@ -389,7 +387,15 @@ class UserRegistrationPage extends GetView<UserRegistrationController> {
                   style: TextStyle(color: AppColors.textSecondary),
                 ),
                 GestureDetector(
-                  onTap: () => NavigationHelper.safeBack(),
+                  onTap: () {
+                    if (Get.previousRoute == AppRoutes.loginScreen &&
+                        Navigator.of(context).canPop()) {
+                      Get.back();
+                    } else {
+                      // After a referral install, registration is the root.
+                      Get.offAllNamed(AppRoutes.loginScreen);
+                    }
+                  },
                   child: const Text(
                     "Login",
                     style: TextStyle(

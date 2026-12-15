@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shopfinder/app/routes/app_routes.dart';
 
+import '../../refferel_system/referrel_service.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/firebase_auth_service.dart';
 import '../../../data/services/hive_service.dart';
@@ -90,7 +91,7 @@ class LoginScreenController extends GetxController {
       }
 
       // A referral clicked before login must not reappear on the next launch.
-      await ProductDeepLinkService.clearPendingReferral();
+      await ProductDeepLinkService.completeReferralLogin();
       UserGlobal.instance.setUser(user);
       Get.offAllNamed(AppRoutes.userBottomNavBar);
     } catch (e) {
@@ -132,7 +133,7 @@ class LoginScreenController extends GetxController {
       return;
     }
 
-    await ProductDeepLinkService.clearPendingReferral();
+    await ProductDeepLinkService.completeReferralLogin();
     UserGlobal.instance.setUser(user);
     Get.offAllNamed(AppRoutes.userBottomNavBar);
   }
@@ -140,7 +141,10 @@ class LoginScreenController extends GetxController {
   void goToRegister(bool isShopkeeper) {
     Get.toNamed(
       AppRoutes.registerUser,
-      arguments: {'isShopkeeper': isShopkeeper},
+      arguments: {
+        'isShopkeeper': isShopkeeper,
+        'ref_code': ReferralService.referralFromLink,
+      },
     );
   }
 

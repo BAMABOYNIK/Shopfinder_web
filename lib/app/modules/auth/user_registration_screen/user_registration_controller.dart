@@ -402,10 +402,12 @@ class UserRegistrationController extends GetxController {
       }
 
       if (response.message == 'Google account created successfully!') {
+        await ProductDeepLinkService.clearPendingReferral();
         _showRegistrationResult(
           user, referralCode, 'Welcome, ${user.fullName}!',
         );
       } else {
+        await ProductDeepLinkService.completeReferralLogin();
         Get.snackbar(
           'Welcome back!',
           referralCode == null
@@ -415,7 +417,6 @@ class UserRegistrationController extends GetxController {
           colorText: Colors.white,
         );
       }
-      await ProductDeepLinkService.clearPendingReferral();
 
       // Set user globally
       UserGlobal.instance.setUser(user);
