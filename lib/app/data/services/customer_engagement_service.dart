@@ -164,14 +164,23 @@ class CustomerEngagementService {
       'notificationsEnabled': true,
     };
 
-    final batch = _db.batch();
-    batch.set(userFollowRef, data, SetOptions(merge: true));
-    batch.set(shopFollowerRef, {
+    final follower = <String, dynamic>{
       'userId': uid,
       'followedAt': FieldValue.serverTimestamp(),
       'source': source,
       'notificationsEnabled': true,
-    }, SetOptions(merge: true));
+    };
+    if (source == 'qr') {
+      await _db.runTransaction<void>((transaction) async {
+        if ((await transaction.get(userFollowRef)).exists) return;
+        transaction.set(userFollowRef, data);
+        transaction.set(shopFollowerRef, follower, SetOptions(merge: true));
+      });
+      return;
+    }
+    final batch = _db.batch();
+    batch.set(userFollowRef, data, SetOptions(merge: true));
+    batch.set(shopFollowerRef, follower, SetOptions(merge: true));
     await batch.commit();
   }
 

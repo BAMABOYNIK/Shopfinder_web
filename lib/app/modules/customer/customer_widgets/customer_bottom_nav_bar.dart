@@ -40,21 +40,29 @@ class _UserBottomNavBarState extends State<UserBottomNavBar> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       ProductDeepLinkService.setDashboardReady(true);
-      if (await ProductDeepLinkService.openPendingProduct()) return;
+      if (await ProductDeepLinkService.openPendingProduct()) {
+        if (mounted) {
+          ProductDeepLinkService.finishDashboardChecks(openedProduct: true);
+        }
+        return;
+      }
+
       if (!mounted) return;
 
       // The shop invitation is strictly the next step after the first-time
       // introduction has been completed and the policies accepted.
       // The invitation itself waits 4 seconds and records its own seen flag.
       final completedIntro = await HomeIntroductionOverlay.show(context);
-      if (!mounted || !completedIntro) return;
-
-      await ShopInvitationOverlay.showIfEligible(
-        context,
-        onInteresting: () {
-          if (mounted) _selectTab(4); // Profile tab, not a new route.
-        },
-      );
+      if (!mounted) return;
+      if (completedIntro) {
+        await ShopInvitationOverlay.showIfEligible(
+          context,
+          onInteresting: () {
+            if (mounted) _selectTab(4);
+          },
+        );
+      }
+      if (mounted) ProductDeepLinkService.finishDashboardChecks();
     });
   }
 

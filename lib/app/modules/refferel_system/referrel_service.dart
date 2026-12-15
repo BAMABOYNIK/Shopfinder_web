@@ -35,7 +35,7 @@ class ReferralService {
 
   /// Validates a referral without allowing the client to query private user
   /// documents. The server returns only the display name and UID needed by UI.
-  static Future<Map<String, String>?> getReferrerInfo(String code) async {
+  static Future<Map<String, String>?> getReferrerInfo(String code, {bool reportErrors = false}) async {
     final normalized = code.trim().toUpperCase();
     if (normalized.isEmpty) return null;
 
@@ -50,6 +50,7 @@ class ReferralService {
         'userId': (data['userId'] ?? '').toString(),
       };
     } catch (_) {
+      if (reportErrors) rethrow;
       return null;
     }
   }

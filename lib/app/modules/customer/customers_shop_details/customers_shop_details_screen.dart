@@ -1226,7 +1226,16 @@ class CustomersShopDetailsScreen extends StatefulWidget {
 
 class _CustomersShopDetailsScreenState
     extends State<CustomersShopDetailsScreen> {
-  final controller = Get.find<CustomersShopDetailsController>();
+  late final CustomersShopDetailsController controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final args = Get.arguments;
+    controller = Get.find<CustomersShopDetailsController>(
+      tag: args is Map ? args['qrTag'] as String? : null,
+    );
+  }
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 

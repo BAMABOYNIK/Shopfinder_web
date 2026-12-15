@@ -116,6 +116,56 @@ exports.validateReferralCode = functions.https.onCall(async (data) => {
   };
 });
 
+function writeReferralFollow(writer, userRef, shopRef, shopData, now) {
+  writer.set(userRef.collection('followedShops').doc(shopRef.id), {
+    shopId: shopRef.id,
+    shopName: shopData.shopName || null,
+    shopLogo: shopData.shopLogo || null,
+    followedAt: now,
+    source: 'referral',
+    notificationsEnabled: true,
+  });
+  writer.set(shopRef.collection('followers').doc(userRef.id), {
+    userId: userRef.id,
+    followedAt: now,
+    source: 'referral',
+    notificationsEnabled: true,
+  });
+}
+
+// Existing accounts can follow the linked shop without changing attribution.
+exports.followReferralShop = functions.https.onCall(async (data, context) => {
+  const uid = requireAuth(context);
+  const code = String(data?.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{8}$/.test(code)) return {followed: false};
+  const referrer = await findReferrer(code);
+  if (!referrer || referrer.id === uid) return {followed: false};
+
+  const userRef = db.collection('users').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const user = (await tx.get(userRef)).data();
+    if (!user || user.is_deleted || user.isVerified === false) {
+      throw new functions.https.HttpsError('permission-denied', 'Account unavailable.');
+    }
+    const owner = (await tx.get(referrer.ref)).data();
+    if (!owner || owner.referralCode !== code || owner.is_deleted || !owner.shopId) {
+      return {followed: false};
+    }
+    const shopRef = db.collection('shops').doc(owner.shopId);
+    const shop = (await tx.get(shopRef)).data();
+    if (!shop || shop.is_deleted || shop.ownerId !== referrer.id) {
+      return {followed: false};
+    }
+
+    // A repeated scan must preserve the original follow date and mute settings.
+    const existing = await tx.get(userRef.collection('followedShops').doc(shopRef.id));
+    if (!existing.exists) {
+      writeReferralFollow(tx, userRef, shopRef, shop, Timestamp.now());
+    }
+    return {followed: true};
+  });
+});
+
 exports.createUserProfile = functions.https.onCall(async (data, context) => {
   const uid = requireAuth(context);
   const userRef = db.collection('users').doc(uid);
@@ -197,20 +247,7 @@ exports.createUserProfile = functions.https.onCall(async (data, context) => {
     const shopSnap = await shopRef.get();
     if (shopSnap.exists && shopSnap.data()?.ownerId === referrer.id) {
       const shopData = shopSnap.data() || {};
-      batch.set(userRef.collection('followedShops').doc(referrerShopId), {
-        shopId: referrerShopId,
-        shopName: shopData.shopName || null,
-        shopLogo: shopData.shopLogo || null,
-        followedAt: now,
-        source: 'referral',
-        notificationsEnabled: true,
-      });
-      batch.set(shopRef.collection('followers').doc(uid), {
-        userId: uid,
-        followedAt: now,
-        source: 'referral',
-        notificationsEnabled: true,
-      });
+      writeReferralFollow(batch, userRef, shopRef, shopData, now);
     }
   }
 

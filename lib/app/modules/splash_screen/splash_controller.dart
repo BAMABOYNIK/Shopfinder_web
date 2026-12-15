@@ -94,12 +94,7 @@ class SplashController extends GetxController {
           UserGlobal.instance.setUser(firestoreUser);
           _navigateBasedOnRole();
           if (referralCode != null) {
-            // Wait for the destination screen before showing the message.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (Get.context != null) {
-                ReferralService.showAlreadyLoggedInMessage();
-              }
-            });
+            ProductDeepLinkService.handleRestoredSignedInReferral(referralCode);
           }
           return;
         } else {

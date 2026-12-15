@@ -124,6 +124,14 @@
       ],
       "rewrites": [
         {
+          "source": "/register",
+          "function": "referralShopLanding"
+        },
+        {
+          "source": "/browse-shop/**",
+          "function": "referralShopLanding"
+        },
+        {
           "source": "/p/**",
           "function": "productShareLanding"
         },

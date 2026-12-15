@@ -862,6 +862,7 @@ exports.adminFetchBulkpeBalance =
 
 // Trusted user-profile/referral APIs used by strict Firestore rules.
 const accountProfile = require('./account_profile');
+exports.followReferralShop = accountProfile.followReferralShop;
 exports.validateReferralCode = accountProfile.validateReferralCode;
 exports.createUserProfile = accountProfile.createUserProfile;
 exports.applyReferral = accountProfile.applyReferral;
@@ -893,6 +894,7 @@ exports.cleanupVideoForDeletedProduct = productVideos.cleanupVideoForDeletedProd
 exports.expireProductVideoReservations = productVideos.expireProductVideoReservations;
 
 // Public product previews (Open Graph, app links and install fallback).
+exports.referralShopLanding = require("./referral_shop_landing").referralShopLanding;
 exports.productShareLanding = require("./product_share_landing").productShareLanding;
 
 // Union Bank manual bank-account verification (admin-only callables).

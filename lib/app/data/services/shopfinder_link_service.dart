@@ -14,6 +14,9 @@ import '../../modules/refferel_system/referrel_service.dart';
 import '../../routes/app_routes.dart';
 import 'product_sharing_service.dart';
 import 'user_global.dart';
+import 'customer_engagement_service.dart';
+import '../models/shop_model.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Routes web URLs, Android/iOS app links, and existing referral URLs through
 /// ONE handler. Web startup reads Uri.base (app_links isn't a browser router).
@@ -81,6 +84,7 @@ class ShopFinderLinkService {
     }
     final referral = _prefs!.getString(_referralKey);
     if (referral != null && RegExp(r'^[A-Z0-9]{8}$').hasMatch(referral)) {
+      _shopReferral = referral;
       ReferralService.referralFromLink = referral;
       ReferralService.shouldNavigateToRegister = true;
     }
@@ -122,6 +126,7 @@ class ShopFinderLinkService {
       final code = (params['ref_code'] ?? params['ref'] ?? '').trim().toUpperCase();
       if (RegExp(r'^[A-Z0-9]{8}$').hasMatch(code) &&
           FirebaseAuth.instance.currentUser == null) {
+        _shopReferral ??= code;
         ReferralService.referralFromLink = code;
         ReferralService.shouldNavigateToRegister = true;
         await prefs.setString(_referralKey, code);
@@ -144,6 +149,8 @@ class ShopFinderLinkService {
 
     final productId = productIdFromUri(uri);
     if (productId != null) {
+      _scanVersion++;
+      _shopReferral = null;
       _pendingProductId = productId;
       if (_prefs != null) unawaited(_prefs!.setString(_productKey, productId));
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -153,7 +160,8 @@ class ShopFinderLinkService {
     }
     final code = referralCodeFromUri(uri);
     if (code != null) {
-      if (_rejectReferralForLoggedInUser()) return;
+      if (_rejectReferralForLoggedInUser(code)) return;
+      _queueShop(code, alreadySignedIn: false);
       ReferralService.handleDeepLink(Uri(
         path: '/register', queryParameters: {'ref_code': code}));
       if (_prefs != null) unawaited(_prefs!.setString(_referralKey, code));
@@ -164,14 +172,12 @@ class ShopFinderLinkService {
   }
 
   /// Never send an existing signed-in user to another sign-up page.
-  static bool _rejectReferralForLoggedInUser() {
+  static bool _rejectReferralForLoggedInUser(String code) {
     if (Get.context == null || Get.currentRoute.isEmpty ||
         Get.currentRoute == AppRoutes.splashScreen ||
         FirebaseAuth.instance.currentUser == null) return false;
     unawaited(clearPendingReferral());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (Get.context != null) ReferralService.showAlreadyLoggedInMessage();
-    });
+    _queueShop(code, alreadySignedIn: true);
     return true;
   }
 
@@ -180,7 +186,7 @@ class ShopFinderLinkService {
     if (!ReferralService.shouldNavigateToRegister || code == null ||
         Get.context == null || Get.currentRoute.isEmpty ||
         Get.currentRoute == AppRoutes.splashScreen) return;
-    if (_rejectReferralForLoggedInUser()) return;
+    if (_rejectReferralForLoggedInUser(code)) return;
     ReferralService.shouldNavigateToRegister = false;
     final args = {'ref_code': code, 'isShopkeeper': false};
     if (Get.currentRoute == AppRoutes.registerUser) {
@@ -190,8 +196,108 @@ class ShopFinderLinkService {
     }
   }
 
+  static String? _shopReferral;
+  static bool _shopChecksReady = false;
+  static bool _scannedWhileSignedIn = false;
+  // Keep every signed-in scan while the introduction or invitation is open.
+  static final _scansBeforeHome = <String, String>{};
+  static int _dashboardSession = 0;
+  static int _scanVersion = 0;
+
+  static void _queueShop(String code, {required bool alreadySignedIn}) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (alreadySignedIn && uid != null) _scansBeforeHome[code] = uid;
+    _scanVersion++;
+    _shopReferral = code;
+    _scannedWhileSignedIn = alreadySignedIn;
+    unawaited(_openPendingShop());
+  }
+
+  static void finishDashboardChecks({bool openedProduct = false}) {
+    if (openedProduct) _shopReferral = null;
+    _shopChecksReady = true;
+    unawaited(_openPendingShop());
+  }
+
+  static Future<void> _openPendingShop() async {
+    final code = _shopReferral;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (!_shopChecksReady || !_dashboardReady ||
+        uid == null || uid != UserGlobal.instance.userId) return;
+
+    final scans = Map.of(_scansBeforeHome);
+    _scansBeforeHome.clear();
+    _shopReferral = null;
+    final tasks = <Future<void>>[];
+    for (final scan in scans.entries) {
+      if (scan.key != code && scan.value == uid) {
+        tasks.add(_resolveShop(scan.key, uid, follow: true, open: false));
+      }
+    }
+    if (code != null && (scans[code] == null || scans[code] == uid)) {
+      tasks.add(_resolveShop(code, uid, follow: _scannedWhileSignedIn, open: true));
+    }
+    await Future.wait(tasks);
+  }
+
+  static Future<void> _resolveShop(String code, String uid, {
+    required bool follow, required bool open,
+  }) async {
+    final version = _scanVersion;
+    final session = _dashboardSession;
+    bool sameAccount() => session == _dashboardSession && _shopChecksReady &&
+        FirebaseAuth.instance.currentUser?.uid == uid &&
+        UserGlobal.instance.userId == uid;
+    bool shouldOpen() => open && version == _scanVersion && sameAccount();
+    try {
+      final referrer = await ReferralService.getReferrerInfo(code, reportErrors: true);
+      if (!sameAccount()) return;
+      final ownerId = referrer?['userId'];
+      if (ownerId != null && ownerId.isNotEmpty) {
+        final shops = await FirebaseFirestore.instance.collection('shops')
+            .where('ownerId', isEqualTo: ownerId).get();
+        if (!sameAccount()) return;
+        for (final document in shops.docs) {
+          final shop = ShopModel.fromMap(document.data());
+          if (shop.isDeleted == true || !shop.hasActiveRecharge) continue;
+          var followFailed = false;
+          if (follow && ownerId != uid) {
+            try {
+              await CustomerEngagementService.instance.followShop(document.id, source: 'qr');
+            } catch (_) {
+              followFailed = true;
+            }
+          }
+          if (!shouldOpen()) return;
+          Get.toNamed(AppRoutes.customersShopDetails, preventDuplicates: false,
+              arguments: {'shopId': document.id, 'qrTag': 'qr-shop-$version'});
+          if (followFailed) {
+            Get.snackbar('Could not follow this shop', 'Tap Follow on the shop page to try again.');
+          }
+          return;
+        }
+      }
+      if (follow && shouldOpen()) ReferralService.showAlreadyLoggedInMessage();
+    } catch (error) {
+      if (shouldOpen()) {
+        Get.snackbar('Unable to open shop', 'Please scan the QR code again.');
+      }
+    }
+  }
+
   static void setDashboardReady(bool ready) {
     _dashboardReady = ready;
+    if (!ready) {
+      _dashboardSession++;
+      _scansBeforeHome.clear();
+      _shopChecksReady = false;
+      _scanVersion++;
+      _shopReferral = null;
+    }
+  }
+
+  static void handleRestoredSignedInReferral(String code) {
+    _queueShop(code, alreadySignedIn: true);
   }
 
   /// Open the exact product after dashboard/login is ready. Keep pending ID
