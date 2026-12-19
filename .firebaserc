@@ -1,0 +1,22 @@
+{
+  "projects": {
+    "default": "shopapp-cf253"
+  },
+  "targets": {
+    "shopapp-cf253": {
+      "hosting": {
+        "shopfinder": [
+          "shopfinder"
+        ],
+        "sharing": [
+          "monomart-share"
+        ],
+        "app": [
+          "monomart"
+        ]
+      }
+    }
+  },
+  "etags": {},
+  "dataconnectEmulatorConfig": {}
+}

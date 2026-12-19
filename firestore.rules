@@ -1,0 +1,1111 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ================================================================
+    // SHARED HELPERS
+    // Security style used in this file:
+    //   - Explicitly list what a client IS allowed to create/change.
+    //   - Any field not on an allowlist is rejected automatically.
+    //   - Money/admin/server-owned collections remain client-write denied.
+    // ================================================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function shopExists(shopId) {
+      return exists(/databases/$(database)/documents/shops/$(shopId));
+    }
+
+    function isShopOwner(shopId) {
+      return signedIn()
+        && shopExists(shopId)
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsRequestedShop(shopId) {
+      return signedIn()
+        && request.resource.data.shopId == shopId
+        && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function validUserShopLink(userId) {
+      return request.resource.data.shopId == resource.data.shopId
+        || request.resource.data.shopId == null
+        || request.resource.data.shopId == ''
+        || (
+          request.resource.data.shopId is string
+          && exists(/databases/$(database)/documents/shops/$(request.resource.data.shopId))
+          && get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.ownerId == userId
+        );
+    }
+
+    // Only these generalAttributes are controlled by a shopkeeper.
+    // Analytics counters are intentionally absent from this list.
+    function validNewProductGeneralAttributes() {
+      return request.resource.data.generalAttributes is map
+        && request.resource.data.generalAttributes.keys().hasOnly([
+          'brand',
+          'weight',
+          'unit',
+          'description',
+          'expiryDate',
+          'mrp',
+          'sellingPrice',
+          'inStock'
+        ]);
+    }
+
+    function validProductGeneralAttributeChanges() {
+      return request.resource.data.generalAttributes is map
+        && resource.data.generalAttributes is map
+        && request.resource.data.generalAttributes
+          .diff(resource.data.generalAttributes)
+          .affectedKeys()
+          .hasOnly([
+            'brand',
+            'weight',
+            'unit',
+            'description',
+            'expiryDate',
+            'mrp',
+            'sellingPrice',
+            'inStock'
+          ]);
+    }
+
+    function validEnquiryNotification(userId) {
+      return signedIn()
+        && request.resource.data.keys().hasAll([
+          'type', 'userUid', 'enquiryId', 'shopId', 'productId',
+          'status', 'title', 'message', 'isRead', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'type', 'userUid', 'title', 'message', 'enquiryId',
+          'productId', 'shopId', 'status', 'isRead', 'createdAt',
+          'updatedAt', 'readAt'
+        ])
+        && request.resource.data.type == 'product_enquiry_update'
+        && request.resource.data.userUid == userId
+        && request.resource.data.isRead == false
+        && existsAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.userUid == userId
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.shopOwnerId == request.auth.uid
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.shopId == request.resource.data.shopId
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.productId == request.resource.data.productId
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.status == request.resource.data.status;
+    }
+
+    function validOrderNotification(userId) {
+      return signedIn()
+        && request.resource.data.keys().hasAll([
+          'type', 'userUid', 'orderId', 'shopId', 'productId',
+          'status', 'title', 'message', 'isRead', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'type', 'userUid', 'title', 'message', 'orderId',
+          'productId', 'shopId', 'status', 'isRead', 'createdAt',
+          'updatedAt', 'readAt'
+        ])
+        && request.resource.data.type == 'order_update'
+        && request.resource.data.userUid == userId
+        && request.resource.data.isRead == false
+        && existsAfter(
+          /databases/$(database)/documents/orderRequests/$(request.resource.data.orderId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/orderRequests/$(request.resource.data.orderId)
+        ).data.userUid == userId
+        && getAfter(
+          /databases/$(database)/documents/orderRequests/$(request.resource.data.orderId)
+        ).data.shopOwnerId == request.auth.uid
+        && getAfter(
+          /databases/$(database)/documents/orderRequests/$(request.resource.data.orderId)
+        ).data.shopId == request.resource.data.shopId
+        && getAfter(
+          /databases/$(database)/documents/orderRequests/$(request.resource.data.orderId)
+        ).data.productId == request.resource.data.productId
+        && getAfter(
+          /databases/$(database)/documents/orderRequests/$(request.resource.data.orderId)
+        ).data.status == request.resource.data.status;
+    }
+
+    function validShopOrderTransition(oldStatus, newStatus) {
+      return (oldStatus == 'confirmed' && newStatus in ['preparing', 'cancelled'])
+        || (oldStatus == 'preparing' && newStatus in ['ready', 'cancelled'])
+        || (oldStatus == 'ready' && newStatus in ['out_for_delivery', 'completed'])
+        || (oldStatus == 'out_for_delivery' && newStatus == 'completed');
+    }
+
+    // ================================================================
+    // USERS / AUTH PROFILE
+    // ================================================================
+
+    match /users/{userId} {
+      // User documents contain private data, so customers can only get self.
+      allow get: if isSelf(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      // User profiles are created by the trusted createUserProfile callable.
+      // This prevents clients from minting usernames/referral ownership fields.
+      allow create: if false;
+
+      // UPDATE ALLOWLIST: a customer/shopkeeper may change only these fields.
+      allow update: if isAdmin() || (
+        isSelf(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'fullName',
+          'dob',
+          'profileImage',
+          'address',
+          'updatedAt',
+          'shopId',
+          'is_deleted'
+        ])
+        && validUserShopLink(userId)
+      );
+
+      allow delete: if false;
+
+      // --------------------------------------------------------------
+      // WISHLIST
+      // --------------------------------------------------------------
+      match /wishlist/{productId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'productId', 'shopId', 'productName', 'mainImage', 'addedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'productId', 'shopId', 'productName', 'mainImage', 'addedAt'
+          ])
+          && request.resource.data.productId == productId
+          && exists(/databases/$(database)/documents/products/$(productId))
+          && request.resource.data.shopId ==
+             get(/databases/$(database)/documents/products/$(productId)).data.shopId;
+
+        // Current app does not need to edit an existing wishlist item.
+        allow update: if false;
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // RECENT PRODUCT VIEWS
+      // --------------------------------------------------------------
+      match /recentViews/{productId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'productId', 'shopId', 'productName', 'mainImage', 'viewedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'productId', 'shopId', 'productName', 'mainImage', 'viewedAt'
+          ])
+          && request.resource.data.productId == productId
+          && exists(/databases/$(database)/documents/products/$(productId))
+          && request.resource.data.shopId ==
+             get(/databases/$(database)/documents/products/$(productId)).data.shopId;
+
+        // recordProductView() uses set(..., merge: true), so update is needed.
+        allow update: if isSelf(userId)
+          && request.resource.data.productId == resource.data.productId
+          && request.resource.data.shopId == resource.data.shopId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'productName', 'mainImage', 'viewedAt'
+          ]);
+
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // SAVED SHOPS / BOOKMARKS
+      // --------------------------------------------------------------
+      match /savedShops/{shopId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'shopId', 'shopName', 'shopLogo', 'savedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'shopId', 'shopName', 'shopLogo', 'savedAt'
+          ])
+          && request.resource.data.shopId == shopId
+          && exists(/databases/$(database)/documents/shops/$(shopId));
+
+        allow update: if false;
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // FOLLOWED SHOPS
+      // --------------------------------------------------------------
+      match /followedShops/{shopId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'shopId', 'followedAt', 'source', 'notificationsEnabled'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'shopId',
+            'shopName',
+            'shopLogo',
+            'followedAt',
+            'source',
+            'notificationsEnabled'
+          ])
+          && request.resource.data.shopId == shopId
+          && request.resource.data.notificationsEnabled is bool
+          && exists(/databases/$(database)/documents/shops/$(shopId))
+          && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId != userId;
+
+        allow update: if isSelf(userId)
+          && request.resource.data.shopId == resource.data.shopId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'shopName',
+            'shopLogo',
+            'followedAt',
+            'source',
+            'notificationsEnabled'
+          ])
+          && request.resource.data.notificationsEnabled is bool
+          && exists(/databases/$(database)/documents/shops/$(shopId))
+          && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId != userId;
+
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // PERSONALIZATION PROFILE
+      // --------------------------------------------------------------
+      match /personalization/{documentId} {
+        allow read: if isSelf(userId) && documentId == 'profile';
+
+        allow create: if isSelf(userId)
+          && documentId == 'profile'
+          && request.resource.data.keys().hasOnly([
+            'categoryScores',
+            'brandScores',
+            'priceBandScores',
+            'eventCounts',
+            'lastProductId',
+            'updatedAt'
+          ]);
+
+        allow update: if isSelf(userId)
+          && documentId == 'profile'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'categoryScores',
+            'brandScores',
+            'priceBandScores',
+            'eventCounts',
+            'lastProductId',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // --------------------------------------------------------------
+      // PERSONALIZATION BEHAVIOR EVENTS
+      // --------------------------------------------------------------
+      match /behaviorEvents/{eventId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'event', 'productId', 'shopId', 'categoryId',
+            'brand', 'price', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'event', 'productId', 'shopId', 'categoryId',
+            'brand', 'price', 'createdAt'
+          ])
+          && request.resource.data.event in ['view', 'wishlist', 'enquiry']
+          && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+          && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.shopId ==
+             request.resource.data.shopId;
+
+        allow update, delete: if false;
+      }
+
+      // --------------------------------------------------------------
+      // SEARCH HISTORY
+      // --------------------------------------------------------------
+      match /searchHistory/{searchId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'query', 'normalizedQuery', 'searchCount',
+            'lastResultCount', 'searchedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'query', 'normalizedQuery', 'searchCount',
+            'lastResultCount', 'searchedAt'
+          ]);
+
+        allow update: if isSelf(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'query', 'searchCount', 'lastResultCount', 'searchedAt'
+          ])
+          && request.resource.data.normalizedQuery == resource.data.normalizedQuery;
+
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // AVAILABILITY ALERTS
+      // --------------------------------------------------------------
+      match /availabilityAlerts/{alertId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'query', 'normalizedQuery', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'query', 'normalizedQuery', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.status in ['active', 'paused', 'cancelled'];
+
+        allow update: if isSelf(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'query', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.normalizedQuery == resource.data.normalizedQuery
+          && request.resource.data.status in ['active', 'paused', 'cancelled'];
+
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // NOTIFICATIONS
+      // --------------------------------------------------------------
+      match /stats/summary {allow get: if isSelf(userId); allow write: if false;}
+      match /notifications/{notificationId} {
+        allow read: if isSelf(userId);
+
+        // Notification owner can change ONLY read state.
+        allow update: if isSelf(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'isRead', 'readAt', 'reminderPending', 'reminderDueAt',
+            'reminderRepeatMinutes', 'reminderRemaining', 'reminderSetAt'
+          ])
+          && request.resource.data.isRead is bool;
+
+        // Shopkeeper-generated enquiry/order notifications are permitted only
+        // when they correspond to the related batched enquiry/order state.
+        allow create: if validEnquiryNotification(userId)
+          || validOrderNotification(userId);
+
+        allow update: if validEnquiryNotification(userId)
+          || validOrderNotification(userId);
+
+        allow delete: if false;
+      }
+
+      // --------------------------------------------------------------
+      // FCM TOKENS
+      // --------------------------------------------------------------
+      match /fcmTokens/{tokenId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'token', 'platform', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'token', 'platform', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 0
+          && request.resource.data.platform is string;
+
+        // Token itself and createdAt are immutable after registration.
+        allow update: if isSelf(userId)
+          && request.resource.data.token == resource.data.token
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'platform', 'updatedAt'
+          ]);
+
+        allow delete: if isSelf(userId);
+      }
+
+      // --------------------------------------------------------------
+      // VERIFIED PAYOUT METHODS - SERVER WRITES ONLY
+      // --------------------------------------------------------------
+      match /payoutMethods/{methodId} {
+        allow read: if isSelf(userId);
+        allow create, update, delete: if false;
+      }
+
+      // Any future/unreviewed user subcollection is denied automatically.
+      match /{unreviewedPath=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // ================================================================
+    // SHOPS
+    // ================================================================
+
+    function validSuggestedCategory(category, shopId) {
+      return category.categoryId == 'LOCAL_' + shopId
+        && category.categoryName is string
+        && category.categoryName.size() > 0 && category.categoryName.size() <= 80;
+    }
+
+    match /shops/{shopId} {
+      // Marketplace discovery data is public in the current app.
+      allow read: if true;
+
+      // CREATE ALLOWLIST for a shopkeeper's new shop document.
+      allow create: if ownsRequestedShop(shopId)
+        && request.resource.data.keys().hasAll([
+          'shopId', 'ownerId', 'is_deleted',
+          'categoryUsage', 'categoryLimits', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'shopId',
+          'ownerId',
+          'referredBy',
+          'referredByUserId',
+          'shopName',
+          'categoryReviewPending',
+          'shopCategories',
+          'subCategory',
+          'shopPhone',
+          'email',
+          'description',
+          'shopLogo',
+          'shopImages',
+          'banners',
+          'insightImages',
+          'shopCardContentMode',
+          'address',
+          'weeklyTiming',
+          'shopVerified',
+          'isOpen',
+          'is_deleted',
+          'createdAt',
+          'updatedAt',
+          'categoryUsage',
+          'categoryLimits'
+        ])
+        && request.resource.data.is_deleted == false
+        && (!('categoryReviewPending' in request.resource.data)
+          || (request.resource.data.categoryReviewPending == true
+            && request.resource.data.shopCategories is list
+            && request.resource.data.shopCategories.size() > 0
+            && validSuggestedCategory(request.resource.data.shopCategories[
+              request.resource.data.shopCategories.size() - 1], shopId)))
+        && request.resource.data.shopVerified == false
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.referredBy ==
+          request.resource.data.referredBy
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.referredByUserId ==
+          request.resource.data.referredByUserId
+        && request.resource.data.categoryUsage is map
+        && request.resource.data.categoryUsage.keys().hasOnly([
+          'newInArea', 'premium', 'recommended', 'trending'
+        ])
+        && request.resource.data.categoryUsage.newInArea == 0
+        && request.resource.data.categoryUsage.premium == 0
+        && request.resource.data.categoryUsage.recommended == 0
+        && request.resource.data.categoryUsage.trending == 0
+        && request.resource.data.categoryLimits is map
+        && request.resource.data.categoryLimits.keys().hasOnly([
+          'newInArea', 'premium', 'recommended', 'trending',
+          'Insight', 'All', 'notifications'
+        ])
+        && request.resource.data.categoryLimits.newInArea == 0
+        && request.resource.data.categoryLimits.premium == 0
+        && request.resource.data.categoryLimits.recommended == 0
+        && request.resource.data.categoryLimits.trending == 0
+        && (!('All' in request.resource.data.categoryLimits)
+            || request.resource.data.categoryLimits.All == 0);
+
+      // UPDATE ALLOWLIST for shop owner editable profile/content fields.
+      // ownerId, shopId, verification, package limits, quota usage and referral
+      // ownership are not on the list, so the client cannot change them.
+      allow update: if isAdmin() || (
+        isShopOwner(shopId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'shopName',
+          'shopCategories',
+          'subCategory',
+          'shopPhone',
+          'email',
+          'description',
+          'shopLogo',
+          'shopImages',
+          'banners',
+          'insightImages',
+          'shopCardContentMode',
+          'address',
+          'weeklyTiming',
+          'isOpen',
+          'is_deleted',
+          'updatedAt'
+        ])
+      );
+
+      allow delete: if false;
+
+      // --------------------------------------------------------------
+      // SHOP PRODUCT COLLECTION TREE
+      // --------------------------------------------------------------
+      match /productCollections/{collectionId} {
+        allow read: if true;
+
+        allow create: if isShopOwner(shopId)
+          && request.resource.data.keys().hasAll([
+            'collectionId', 'shopId', 'name', 'parentCollectionId',
+            'sortOrder', 'isActive', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'collectionId', 'shopId', 'name', 'parentCollectionId',
+            'sortOrder', 'isActive', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.collectionId == collectionId
+          && request.resource.data.shopId == shopId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.sortOrder is int
+          && request.resource.data.sortOrder >= 0
+          && request.resource.data.isActive == true;
+
+        allow update: if isShopOwner(shopId)
+          && request.resource.data.collectionId == resource.data.collectionId
+          && request.resource.data.shopId == resource.data.shopId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'parentCollectionId', 'sortOrder', 'isActive', 'updatedAt'
+          ]);
+
+        // The app soft-deletes collections by setting isActive=false.
+        allow delete: if false;
+      }
+
+      // --------------------------------------------------------------
+      // FOLLOWERS
+      // --------------------------------------------------------------
+      match /followers/{userId} {
+        allow get: if isSelf(userId);
+        allow list: if false;
+
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll([
+            'userId', 'followedAt', 'source', 'notificationsEnabled'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'userId', 'followedAt', 'source', 'notificationsEnabled'
+          ])
+          && request.resource.data.userId == userId
+          && request.resource.data.notificationsEnabled is bool
+          && exists(/databases/$(database)/documents/shops/$(shopId))
+          && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId != userId;
+
+        allow update: if isSelf(userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'followedAt', 'source', 'notificationsEnabled'
+          ])
+          && request.resource.data.notificationsEnabled is bool
+          && exists(/databases/$(database)/documents/shops/$(shopId))
+          && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId != userId;
+
+        allow delete: if isSelf(userId);
+      }
+
+      // Campaign documents are produced by trusted Cloud Functions.
+      match /notificationCampaigns/{campaignId} {
+        allow read: if isShopOwner(shopId) || isAdmin();
+        allow create, update, delete: if false;
+      }
+
+      match /{unreviewedShopPath=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // ================================================================
+    // PRODUCTS / DISCOVERY
+    // ================================================================
+
+    match /products/{productId} {
+      allow read: if true;
+
+      // All products must be created by the createShopProduct callable,
+      // which enforces the free/paid product quota transactionally.
+      // Admin SDK writes bypass Firestore rules.
+      allow create: if false;
+
+      // UPDATE ALLOWLIST.
+      allow update: if isAdmin() || (
+        signedIn()
+        && isShopOwner(resource.data.shopId)
+        && request.resource.data.productId == resource.data.productId
+        && request.resource.data.shopId == resource.data.shopId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'productName',
+          'categoryId',
+          'collectionId',
+          'subCollectionId',
+          'thirdCollectionId',
+          'generalAttributes',
+          'categorySpecificAttributes',
+          'mainImage',
+          'galleryImages',
+          'isSpecialItem',
+          'is_deleted',
+          'updatedAt'
+        ])
+        && validProductGeneralAttributeChanges()
+        // Prevent reactivating a soft-deleted listing to evade slot limits.
+        && (resource.data.is_deleted != true ||
+            request.resource.data.is_deleted == true)
+      );
+
+      allow delete: if false;
+    }
+
+    // ================================================================
+    // ADMIN / CONFIGURATION COLLECTIONS
+    // ================================================================
+
+    match /categories/{categoryId} {
+      allow read: if true;
+
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll([
+          'categoryId', 'name', 'is_deleted', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'categoryId', 'name', 'icon', 'is_deleted', 'createdAt'
+        ])
+        && request.resource.data.categoryId == categoryId;
+
+      allow update: if isAdmin()
+        && request.resource.data.categoryId == resource.data.categoryId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'icon', 'is_deleted'
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    match /packages/{packageId} {
+      allow read: if true;
+      // Package definitions are trusted-admin data.
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /appSettings/productDiscovery {
+      allow read: if true;
+
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'sections',
+          'rankingWeights',
+          'initialProductLoadLimit',
+          'defaultRadiusKm',
+          'enableCityReach',
+          'enableStateReach',
+          'enableNationalReach',
+          'updatedAt'
+        ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'sections',
+          'rankingWeights',
+          'initialProductLoadLimit',
+          'defaultRadiusKm',
+          'enableCityReach',
+          'enableStateReach',
+          'enableNationalReach',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // Public minimum supported Android build (accessible before login).
+    // Only users with an admin custom claim can change the requirement.
+    match /appSettings/forceUpdate {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /appSettings/{otherSetting} {
+      allow read, write: if isAdmin();
+    }
+
+    // ================================================================
+    // PRODUCT ENQUIRIES
+    // ================================================================
+
+    match /productEnquiries/{enquiryId} {
+      allow read: if signedIn() && (
+        resource.data.userUid == request.auth.uid
+        || resource.data.shopOwnerId == request.auth.uid
+        || isAdmin()
+      );
+
+      // CUSTOMER CREATE ALLOWLIST.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'enquiryId',
+          'userUid',
+          'shopId',
+          'shopOwnerId',
+          'productId',
+          'productName',
+          'quantity',
+          'fulfilmentMethod',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'enquiryId',
+          'userUid',
+          'shopId',
+          'shopOwnerId',
+          'productId',
+          'productName',
+          'productImage',
+          'quantity',
+          'fulfilmentMethod',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.enquiryId == enquiryId
+        && request.resource.data.userUid == request.auth.uid
+        && request.resource.data.status == 'new'
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity >= 1
+        && request.resource.data.quantity <= 100
+        && request.resource.data.fulfilmentMethod in [
+          'pickup', 'delivery', 'contact_shop'
+        ]
+        && exists(/databases/$(database)/documents/shops/$(request.resource.data.shopId))
+        && request.resource.data.shopOwnerId ==
+          get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.ownerId
+        && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+        && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.shopId ==
+          request.resource.data.shopId;
+
+      // SHOPKEEPER UPDATE ALLOWLIST.
+      allow update: if signedIn()
+        && resource.data.shopOwnerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'shopReply',
+          'updatedAt',
+          'respondedBy',
+          'respondedAt'
+        ])
+        && request.resource.data.status in [
+          'contacted', 'accepted', 'unavailable', 'completed', 'cancelled'
+        ]
+        && request.resource.data.respondedBy == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ================================================================
+    // ORDER REQUESTS
+    // ================================================================
+
+    match /orderRequests/{orderId} {
+      allow read: if signedIn() && (
+        resource.data.userUid == request.auth.uid
+        || resource.data.shopOwnerId == request.auth.uid
+        || isAdmin()
+      );
+
+      // Created by the shop owner while accepting the matching enquiry.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'orderId',
+          'enquiryId',
+          'userUid',
+          'shopId',
+          'shopOwnerId',
+          'productId',
+          'productName',
+          'quantity',
+          'fulfilmentMethod',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'statusHistory'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'orderId',
+          'enquiryId',
+          'userUid',
+          'shopId',
+          'shopOwnerId',
+          'productId',
+          'productName',
+          'productImage',
+          'quantity',
+          'fulfilmentMethod',
+          'customerMessage',
+          'shopMessage',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'statusHistory'
+        ])
+        && request.resource.data.orderId == orderId
+        && request.resource.data.enquiryId == orderId
+        && request.resource.data.status == 'confirmed'
+        && request.resource.data.shopOwnerId == request.auth.uid
+        && existsAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.status == 'accepted'
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.shopOwnerId == request.auth.uid
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.userUid == request.resource.data.userUid
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.shopId == request.resource.data.shopId
+        && getAfter(
+          /databases/$(database)/documents/productEnquiries/$(request.resource.data.enquiryId)
+        ).data.productId == request.resource.data.productId;
+
+      // SHOP OWNER UPDATE ALLOWLIST.
+      allow update: if signedIn()
+        && resource.data.shopOwnerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'shopMessage', 'updatedAt', 'statusHistory'
+        ])
+        && validShopOrderTransition(
+          resource.data.status,
+          request.resource.data.status
+        );
+
+      // CUSTOMER CANCELLATION ALLOWLIST.
+      allow update: if signedIn()
+        && resource.data.userUid == request.auth.uid
+        && resource.data.status == 'confirmed'
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'statusHistory'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ================================================================
+    // RECHARGE / WALLET / REFERRAL / PAYOUT
+    // Reads are scoped. ALL writes are server/Admin SDK unless noted.
+    // ================================================================
+
+    match /recharges/{rechargeId} {
+      allow get: if isAdmin() || (
+        signedIn() && (
+          resource.data.ownerId == request.auth.uid
+          || isShopOwner(resource.data.shopId)
+        )
+      );
+
+      allow list: if isAdmin() || (
+        signedIn() && isShopOwner(resource.data.shopId)
+      );
+
+      allow create, update, delete: if false;
+    }
+
+    match /walletSettings/{settingId} {
+      allow read, delete: if isAdmin();
+      allow get: if signedIn() && settingId == 'default'
+        && !resource.data.keys().hasAny(['bulkDebitAccountNumber','bulkCorporateId','bulkDebitIfsc']);
+      allow create, update: if isAdmin() &&
+        !request.resource.data.keys().hasAny(['bulkDebitAccountNumber','bulkCorporateId','bulkDebitIfsc']);
+    }
+    match /privateSettings/bankConfig {allow read, write: if false;}
+    match /announcementFeed/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 30;
+      allow write: if false;
+    }
+
+    match /referralEarnings/{earningId} {
+      allow read: if signedIn()
+        && (resource.data.referrerUid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /redeemRequests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.userUid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /walletLedger/{ledgerId} {
+      allow read: if signedIn()
+        && (resource.data.userUid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /payoutBatches/{batchId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Union Bank manual verification batches contain sensitive encrypted
+    // account snapshots and result audits. Admin read; server-only writes.
+    match /verificationBatches/{batchId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+
+      match /entries/{entryId} {
+        allow read: if isAdmin();
+        allow create, update, delete: if false;
+      }
+      match /imports/{importId} {
+        allow read: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /verificationAccountLookup/{referenceId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /verificationTemplateChanges/{changeId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /verificationLogs/{logId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /fraudLogs/{logId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /cashfreeWebhookEvents/{eventId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ================================================================
+    // USER ISSUE REPORTS / SUGGESTIONS
+    // ================================================================
+
+    match /feedbackReports/{reportId} {
+      // Users can read only their own reports. Admins can review all reports.
+      allow get, list: if isAdmin() || (
+        signedIn() && resource.data.userId == request.auth.uid
+      );
+
+      // A signed-in user can submit a new issue/suggestion only for themself.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'userId', 'userName', 'userEmail', 'userRole', 'shopId',
+          'type', 'category', 'title', 'description',
+          'attachmentUrl', 'attachmentPath', 'attachmentName',
+          'attachmentContentType', 'attachmentSize', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'userRole', 'shopId',
+          'type', 'category', 'title', 'description',
+          'attachmentUrl', 'attachmentPath', 'attachmentName',
+          'attachmentContentType', 'attachmentSize', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.type in ['issue', 'suggestion']
+        && request.resource.data.status == 'open'
+        && request.resource.data.adminNote == ''
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 4
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.attachmentUrl is string
+        && request.resource.data.attachmentPath is string
+        && request.resource.data.attachmentName is string
+        && request.resource.data.attachmentContentType is string
+        && request.resource.data.attachmentSize is int
+        && request.resource.data.attachmentSize >= 0
+        && request.resource.data.attachmentSize <= 8388608
+        && (
+          request.resource.data.attachmentUrl == ''
+          || (
+            request.resource.data.attachmentPath.matches(
+              'feedback_reports/' + request.auth.uid + '/.*'
+            )
+            && request.resource.data.attachmentContentType.matches('image/.*')
+            && request.resource.data.attachmentSize > 0
+          )
+        );
+
+      // Only admins can change workflow status or add a response.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'adminNote', 'updatedAt'
+        ])
+        && request.resource.data.status in [
+          'open', 'in_review', 'resolved', 'closed'
+        ];
+
+      allow delete: if false;
+    }
+
+    // ================================================================
+    // DEFAULT DENY
+    // Any collection/path not explicitly reviewed above is denied.
+    // ================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

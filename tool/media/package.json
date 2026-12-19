@@ -1,0 +1,7 @@
+{
+  "name": "monomart-web-media", "private": true, "scripts": {"build":"node build.cjs"},
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "mediabunny": "1.66.8"
+  }
+}

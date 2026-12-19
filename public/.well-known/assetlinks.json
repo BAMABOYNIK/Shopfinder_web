@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.codenest.shopfinder",
+      "sha256_cert_fingerprints": [
+        "06:F5:96:67:0D:BE:11:71:05:4D:98:5E:12:65:08:73:A2:90:6F:33:7E:39:AD:E1:A0:21:7D:F7:7E:A6:FA:22"
+      ]
+    }
+  }
+]

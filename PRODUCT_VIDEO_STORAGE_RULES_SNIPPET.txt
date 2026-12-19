@@ -1,0 +1,21 @@
+// MERGE this match block into the EXISTING Cloud Storage rules inside:
+// service firebase.storage { match /b/{bucket}/o { ... } }
+// DO NOT deploy a new rules file containing only this block: that would wipe
+// your current image, shop gallery, feedback and other Storage permissions.
+// Server-owned videoPendingToken is written by beginProductVideo, NOT clients.
+// The actual video length is checked by completeProductVideo in Cloud Functions.
+match /products/videos/{shopId}/{productId}/{fileName} {
+  allow read: if true;
+  allow create: if request.auth != null
+    && request.resource.size > 0
+    && request.resource.size <= 25 * 1024 * 1024
+    && request.resource.contentType.matches('video/(mp4|quicktime|x-m4v)')
+    && firestore.exists(/databases/(default)/documents/shops/$(shopId))
+    && firestore.get(/databases/(default)/documents/shops/$(shopId)).data.ownerId == request.auth.uid
+    && firestore.exists(/databases/(default)/documents/products/$(productId))
+    && firestore.get(/databases/(default)/documents/products/$(productId)).data.shopId == shopId
+    && fileName == firestore.get(/databases/(default)/documents/products/$(productId)).data.videoPendingToken + ".mp4"
+    && firestore.get(/databases/(default)/documents/products/$(productId)).data.is_deleted != true;
+  // No client overwrites or deletes. Cloud Functions use the Admin SDK.
+  allow update, delete: if false;
+}

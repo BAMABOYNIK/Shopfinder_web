@@ -1,0 +1,271 @@
+{
+  "format": 1,
+  "base_attachment": "98b4e5fa-2f6a-4afd-9654-515ddea1ea18.zip",
+  "update_attachment": "958e76d9-76b4-4cec-a23a-24f1d25cf871.zip",
+  "entries": [
+    {
+      "path": ".gitignore",
+      "action": "replace",
+      "old_sha256": "f8e9cb66fd70922320bf3eee54ace3acef4fc8972bfebf267145e26cc047e7f9",
+      "new_sha256": "6a8720cb17fdc5c80bd6c63fcdbd90a08642ccb86a208dd8d85453b017536fb8"
+    },
+    {
+      "path": "LOCATION_FEED_FALLBACK_IMPLEMENTATION.md",
+      "action": "add",
+      "old_sha256": null,
+      "new_sha256": "26806503f1490cc2f7d08a0300008b6f542918d8440577f20cc2047da591bccf"
+    },
+    {
+      "path": "MERGE_README.md",
+      "action": "add",
+      "old_sha256": null,
+      "new_sha256": "8264fe879a0f6c2257969266345ebf2736a8d0ddbab62f4ecb5fe1da7f311dd0"
+    },
+    {
+      "path": "WISHLIST_FIX.md",
+      "action": "add",
+      "old_sha256": null,
+      "new_sha256": "f38fde86dc258f4fb20cbad467d8b07f211ea824be03472988617fe50c8c8ce7"
+    },
+    {
+      "path": "android/app/build.gradle.kts",
+      "action": "replace",
+      "old_sha256": "e863dddb684e622164c4e6065b726b4f0324bc5bc1d1abb124e40a77b64bbeb7",
+      "new_sha256": "3875afd7a30bf5be11da5076b17d07f6591b4cbaff6b60396bf89ac6a787f09a"
+    },
+    {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "action": "replace",
+      "old_sha256": "8bad028bb79784068b94afa57d6aec48c24c440471459868594501b1c4024aed",
+      "new_sha256": "4e764604e812637559a9be2d1563e91dc66efae2d6b69d614ae957dc49b88d63"
+    },
+    {
+      "path": "android/key.properties.example",
+      "action": "add",
+      "old_sha256": null,
+      "new_sha256": "2ebaf799a6c43eb0236154f89f5859412c23e819ddaf4b38b2379e285eb8b720"
+    },
+    {
+      "path": "functions/index.js",
+      "action": "replace",
+      "old_sha256": "4d3b81d2dd11a537bffb5554c3ca19983effdf19f87b7583997920d127b3dff9",
+      "new_sha256": "4548a0ed2f3e860f16ea01cc3ca77686b61d61634e5fa0f7ca10f1a3a41c444a"
+    },
+    {
+      "path": "functions/test/admin_notifications.test.js",
+      "action": "add",
+      "old_sha256": null,
+      "new_sha256": "ea888ffb86824dee91ba9cc4b4a5249909d2b5633e7e4c0a4cdfdd2b40132ddd"
+    },
+    {
+      "path": "hosting/shopfinder/account-deletion/index.html",
+      "action": "replace",
+      "old_sha256": "01ffe8f7776abd6570b770723cc1549e1c54a26cfb7c270e7646647d6affcf63",
+      "new_sha256": "92d68211f80012a6369470c4179fdc657a69ea652391cb9d80de9e66f4ba869d"
+    },
+    {
+      "path": "hosting/shopfinder/contact-grievance/index.html",
+      "action": "replace",
+      "old_sha256": "8d6e85ff741d25456e023f3f44a7342e46015af04f0692bf5ca70c7cee33f941",
+      "new_sha256": "267bb1a0f1d66537bb0c23eaaf033d2f60a42c5b187fd6f7a38866bbf9e636a4"
+    },
+    {
+      "path": "hosting/shopfinder/index.html",
+      "action": "replace",
+      "old_sha256": "f082667cda88c78a0453990d4e0e7806fd27caa79b8c038d1a760b787ecba601",
+      "new_sha256": "bc36976a76310618fe6baf61019b466e8eab13be7a37499cd955d2280ab07fd1"
+    },
+    {
+      "path": "hosting/shopfinder/payments-refunds/index.html",
+      "action": "replace",
+      "old_sha256": "ad346b9f1eec206ee2f9bbd30764b5800c18568d42b7186e0fddb52aa6c7401b",
+      "new_sha256": "ad1acdbd57d3635ffc1426e8a032dea8c134ac66c58b0daa12050b7cf82f4ac0"
+    },
+    {
+      "path": "hosting/shopfinder/privacy-policy/index.html",
+      "action": "replace",
+      "old_sha256": "680611873667bb8ac6d54fe6a68dbf604915c8cc08fdedf03fe48146308333cd",
+      "new_sha256": "b495da9b11c77856f1465aa576517455ff1777c61c4432493c636df8eeb5f580"
+    },
+    {
+      "path": "hosting/shopfinder/referral-rewards/index.html",
+      "action": "replace",
+      "old_sha256": "7dcd60da708ea862c287c9663449d9f13a70a5ff1c04e8394363fdb972c4975b",
+      "new_sha256": "cf296fe8a120ffc577c70dd25b5341ade9ea1a3824843356485d919b7507af75"
+    },
+    {
+      "path": "hosting/shopfinder/seller-terms/index.html",
+      "action": "replace",
+      "old_sha256": "a8c9757b3cafe6a9d989a4d41458ec7210b6916a0e0ae0cf72fc568270766b31",
+      "new_sha256": "4bb952f5f0ca02784bd6e59c81cb21f36f547135ec14d8ea0a8451fc84bc39ec"
+    },
+    {
+      "path": "hosting/shopfinder/terms/index.html",
+      "action": "replace",
+      "old_sha256": "0fceab204c45848bcd37a9d695e518eead5d4356e4e51db0a43f012a8c99e50c",
+      "new_sha256": "d0230185bb6175722ceedc4f9a03b6a03bd32912a2a8cfb68392932443f46988"
+    },
+    {
+      "path": "lib/app/data/services/customer_engagement_service.dart",
+      "action": "replace",
+      "old_sha256": "fe249e15f4cd867cd0f717730f9b7ae52ea0ccd8e76014dd9d591a5fba9d9ca5",
+      "new_sha256": "b8c33e6ed4765530e671f0a3cdbb63c0c2fd16fb85746e5d2f6ed60802685c79"
+    },
+    {
+      "path": "lib/app/data/services/firestore_service.dart",
+      "action": "replace",
+      "old_sha256": "18416622b8dbc207d6dca727cca60ba7881402a3bb97feef52cc4565d92d3fa3",
+      "new_sha256": "15c946308ba6dec37de7f62387e1c81502aed07b228d585fb73ad70a4b15d4f4"
+    },
+    {
+      "path": "lib/app/modules/auth/login_screen/login_screen.dart",
+      "action": "replace",
+      "old_sha256": "07d579690cf36381fabddb450a9231874900c9e9e062f9cf49834730823bb5f4",
+      "new_sha256": "033d47e4608de9269dec1b2df9d3226177465981c282ba0b0a49e1b3d59bb2b4"
+    },
+    {
+      "path": "lib/app/modules/auth/user_profile_update_screen/user_profile_update_screen.dart",
+      "action": "replace",
+      "old_sha256": "c21266b15f707b19b81b80a841e68bd827529fb9b892f006d31e9138bbfe807d",
+      "new_sha256": "85a372ee3bba33c5a20917eb0b90811ddc1a0465ad9933cfe5ac22a06e8c20d4"
+    },
+    {
+      "path": "lib/app/modules/customer/category_products_full_screen/category_products_full_controller.dart",
+      "action": "replace",
+      "old_sha256": "4f3fd7c19cbf1c6e30050c9e131e072b004bd18fc1c0d173339e245c77b97c2b",
+      "new_sha256": "a324021f7d840b24d6e436e8c4928ff4b863464a3a08509cd9d55e89c818e77c"
+    },
+    {
+      "path": "lib/app/modules/customer/category_wise_products/category_wise_products_screen.dart",
+      "action": "replace",
+      "old_sha256": "7a06b75913b5e4a04773ba02e8d662bec0a875a9e163009e11d747f88048bd46",
+      "new_sha256": "a44612839c8aa9f42a9027d0f992e6607af161955c07aa4dfb74a2f53517b837"
+    },
+    {
+      "path": "lib/app/modules/customer/customer_dashboard/customer_dashboard_controller.dart",
+      "action": "replace",
+      "old_sha256": "ffaf0418648aba5a05d19e542873c35764b4d8e9497d62801437925023bf33dd",
+      "new_sha256": "7a43baac51201fa5c7661cb037863d55c34f6cc430de76368211fca8ae881266"
+    },
+    {
+      "path": "lib/app/modules/customer/customer_dashboard/customer_dashboard_screen.dart",
+      "action": "replace",
+      "old_sha256": "f5a3acaa79711df09cb223ef8328aecb4e5a2162d49466babca5696f95e1ec98",
+      "new_sha256": "040dd4efc2aedf1baada00e0aa4c6533f0b6b0aed00825c46da71b26a8d4ea9e"
+    },
+    {
+      "path": "lib/app/modules/customer/customer_dashboard/widgets/shopcard_productcard.dart",
+      "action": "replace",
+      "old_sha256": "e16ce6c6fdd04e23db476064fae6a518071fe17dc28a21b16738c5de2f731948",
+      "new_sha256": "053f28b333ddb16419dd17f4c72d04412d285bf3632e7d019ee5dd641fa270b4"
+    },
+    {
+      "path": "lib/app/modules/customer/customer_engagement/customer_engagement_controller.dart",
+      "action": "replace",
+      "old_sha256": "2a9df8e05de7029b1029914ec0abd19926261ec19d7485e300b4f8928b42c5e3",
+      "new_sha256": "93cd717470d673a8758f5972988ee12d29111c19585c4debf6a32769bb1c5152"
+    },
+    {
+      "path": "lib/app/modules/customer/customer_engagement/customer_engagement_screen.dart",
+      "action": "replace",
+      "old_sha256": "4675e2bdc06abf8db0e9e529d5f382c93d48a599fef2b3294246f151138e2ee5",
+      "new_sha256": "d9d28d17c736e1e6171a44e3abb3e17800d7d05f04121fa1ec3bd1b5ac7ddf20"
+    },
+    {
+      "path": "lib/app/modules/customer/customer_setting_screen/settings_view_page.dart",
+      "action": "replace",
+      "old_sha256": "c1f6543e8f38a30336f7707309170c71a669bc8f1984b9538d1d0b1eb8fb4894",
+      "new_sha256": "2818579fb6906d88f7a8e035f426dbb657c457761098e4f12f132023fc09ca27"
+    },
+    {
+      "path": "lib/app/modules/customer/help_support_screen/help_support_screen.dart",
+      "action": "replace",
+      "old_sha256": "22fe4458fb46babb162eb72989942d5c85f505390188a1ef0d4973ffd333f2a5",
+      "new_sha256": "4967d7b97c28e6420149fc89b4dcb57a3c6ffdda432d7b74c5867629100ff90d"
+    },
+    {
+      "path": "lib/app/modules/customer/home_introduction/home_introduction_overlay.dart",
+      "action": "replace",
+      "old_sha256": "22728095dc87bc1855485b62823497ec9bec84bb762157d80ce689af0ca43d43",
+      "new_sha256": "cc41ee63c07a6f22a00ea38f425f2f3ee5fc9c1e6ff83f9c8a60a3026460bed8"
+    },
+    {
+      "path": "lib/app/modules/customer/home_product_sections/product_card_v2.dart",
+      "action": "replace",
+      "old_sha256": "34b2e1f77515a4bf58b04cb5715d5892410929cf952747f7a890197fc81fb217",
+      "new_sha256": "c6ccb8b0876fe502a1bff05abf50ab1b2bbb8aa42e0b240f60f917db64ecad38"
+    },
+    {
+      "path": "lib/app/modules/customer/referral_services_screen/referral_services_screen.dart",
+      "action": "replace",
+      "old_sha256": "69065b8a5deeead9fc5410f7df531ee0df5c8b31e66d9dcf7a27265091659901",
+      "new_sha256": "b66e2092412a0e03c66ca546bd7d78a7e4c850245a0f31188191ee7a0f818783"
+    },
+    {
+      "path": "lib/app/modules/customer/view_products_screen/view_products_controller.dart",
+      "action": "replace",
+      "old_sha256": "763c69ebb205d7a6df5524d3ac6fe1655040a0f7c9d2619ff7ddbac612455263",
+      "new_sha256": "da546a3e96ddc9c948f39284ca1acca60ae9d4de85422a391793e1ce3ce099a6"
+    },
+    {
+      "path": "lib/app/modules/customer/view_products_screen/view_products_screen.dart",
+      "action": "replace",
+      "old_sha256": "7690353a6060f9b2b2b261f3759af8f845f1a62303a87611f1a3275a7191a0bd",
+      "new_sha256": "9074ccf998377efa2fda7794ee78fad94fff5f28408008ea75b811f52b32da34"
+    },
+    {
+      "path": "lib/app/modules/customer/view_products_screen/view_products_screen2.dart",
+      "action": "replace",
+      "old_sha256": "6730edde81b4fb864d50abaaf4045395526f657d63c4d1135c9aec2b1774ef5d",
+      "new_sha256": "a93fea4a3c8f0aad71e64c5449b595a2531bc4f56cf5b855a129313045482bfc"
+    },
+    {
+      "path": "lib/app/modules/shopkeeper/product_list/product_list_screen.dart",
+      "action": "replace",
+      "old_sha256": "46c0923906d3ae91589e1f9baeb8188459b90429405763fe3970db17eb1e4999",
+      "new_sha256": "d836e668d2724b77775c91fb21d85af76dde42762cd2df4c18b7910a01721627"
+    },
+    {
+      "path": "lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_screen.dart",
+      "action": "replace",
+      "old_sha256": "38379234bd65c33f232395f41fe71801fe054468088f03b4c215576ed83b0cce",
+      "new_sha256": "fd7ba8a32aac71b8686cc5e544e001fd22dc3ee0b7af57fb0139b77137d00d65"
+    },
+    {
+      "path": "lib/app/routes/app_routes.dart",
+      "action": "replace",
+      "old_sha256": "fc879b8c2d12a03f083d2dac1bb51b4ccc3036cb72bd9e4453d04f00d0019c10",
+      "new_sha256": "3f3b1da430b2afe874c3278a9672648abdc9456bad37d51f04c70faaa5e9e8b4"
+    },
+    {
+      "path": "lib/main.dart",
+      "action": "replace",
+      "old_sha256": "50a0fdc989f7e137391e1361a5c0df6eed2a8b6391275350736ba94bf3842f4f",
+      "new_sha256": "d74c939b0e2107c3e29081496e90c883f3f547699ed5a5847248bb83bcd8969b"
+    },
+    {
+      "path": "pubspec.lock",
+      "action": "replace",
+      "old_sha256": "b63843e463220c4ac0a7cec395ab54bf26e3356e838a71c615c5f5831fb5577c",
+      "new_sha256": "580baca60e3caeed94c549ab01d9dee8ec1c87e1ba6dd7eefb4bb1942e8553c1"
+    },
+    {
+      "path": "pubspec.yaml",
+      "action": "replace",
+      "old_sha256": "673d041479495a2dcd8053e07f5cfe2efdc2786f53dffb4d1d93b5ad39ad45d6",
+      "new_sha256": "99922bc44f19df5f9915d0b4088dbf4b5b7b1514e519f6aa5c5bbe417a15e0be"
+    },
+    {
+      "path": "tool/validate_project.py",
+      "action": "add",
+      "old_sha256": null,
+      "new_sha256": "ba29bd6b6eddaaaee23548be1189201ee056360d865decb1c2a9c2974a6aacee"
+    },
+    {
+      "path": "test/widget_test.dart",
+      "action": "delete",
+      "old_sha256": "fa7ba3cf43d0de3e9c79e10d55ecce885be18b0479bee6e0102fa51a527eecb7",
+      "new_sha256": null
+    }
+  ]
+}

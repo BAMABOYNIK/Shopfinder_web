@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Monomart - discover nearby shops, products and offers.">
+  <meta name="theme-color" content="#0573FA">
+  <meta name="format-detection" content="telephone=no">
+
+  <!-- iPhone / iPad PWA support -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Monomart">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+
+  <!-- App icons -->
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+
+  <!-- image_cropper Web dependency -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+
+  <!--
+    Environment-generated Web configuration. The browser Maps key comes from
+    WEB_MAPS_API_KEY via tool/configure_web.*; shopfinder_config.js is gitignored. The key will
+    still be visible in the built website, so protect it with Website/HTTP
+    referrer restrictions in Google Cloud.
+  -->
+  <script src="shopfinder_config.js"></script>
+  <script>
+    if (window.SHOPFINDER_MAPS_API_KEY) {
+      document.write(
+        '<script src="https://maps.googleapis.com/maps/api/js?v=weekly&key=' +
+        encodeURIComponent(window.SHOPFINDER_MAPS_API_KEY) +
+        '"><\/script>'
+      );
+    }
+  </script>
+
+  <!-- Small bridge used by Flutter Web for forward/reverse geocoding. -->
+  <script>
+    function shopfinderRequireMaps() {
+      if (!window.google || !window.google.maps || !window.google.maps.Geocoder) {
+        throw new Error('Google Maps is not configured. Generate web/shopfinder_config.js with tool/configure_web.ps1 or tool/configure_web.sh.');
+      }
+    }
+
+    window.shopfinderGeocodeAddress = async function(address) {
+      shopfinderRequireMaps();
+      const geocoder = new google.maps.Geocoder();
+      const response = await geocoder.geocode({ address: address });
+      return JSON.stringify((response.results || []).map(function(result) {
+        return {
+          latitude: result.geometry.location.lat(),
+          longitude: result.geometry.location.lng()
+        };
+      }));
+    };
+
+    window.shopfinderReverseGeocode = async function(latitude, longitude) {
+      shopfinderRequireMaps();
+      const geocoder = new google.maps.Geocoder();
+      const response = await geocoder.geocode({ location: { lat: latitude, lng: longitude } });
+      const results = response.results || [];
+      return JSON.stringify(results.slice(0, 1).map(function(result) {
+        const components = result.address_components || [];
+        function get(type) {
+          const item = components.find(function(c) { return c.types && c.types.indexOf(type) !== -1; });
+          return item ? item.long_name : '';
+        }
+        const streetNumber = get('street_number');
+        const route = get('route');
+        return {
+          street: [streetNumber, route].filter(Boolean).join(' '),
+          thoroughfare: route,
+          subLocality: get('sublocality_level_1') || get('sublocality') || get('neighborhood'),
+          subAdministrativeArea: get('administrative_area_level_2'),
+          locality: get('locality') || get('postal_town'),
+          administrativeArea: get('administrative_area_level_1'),
+          postalCode: get('postal_code')
+        };
+      }));
+    };
+  </script>
+
+  <title>Monomart</title>
+</head>
+<body>
+  <noscript>Monomart requires JavaScript to run.</noscript>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js"></script>
+  <script src="app_branding.js"></script>
+  <script src="notification-store.js"></script>
+  <script src="notification-bridge.js"></script>
+  <script src="media-bridge.js"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
