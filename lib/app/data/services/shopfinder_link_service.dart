@@ -54,7 +54,7 @@ class ShopFinderLinkService {
     }
     if (!_isTrustedWebUrl(uri)) return null;
     if (uri.pathSegments.length == 2 &&
-        uri.pathSegments.first == 'product') {
+        (uri.pathSegments.first == 'product' || uri.pathSegments.first == 'p')) {
       final id = uri.pathSegments[1];
       return ProductSharingService.isValidProductId(id) ? id : null;
     }

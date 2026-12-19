@@ -7,7 +7,7 @@ class NotificationController extends GetxController {
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> get notificationsStream {
+  Stream<QuerySnapshot<Map<String, dynamic>>> notificationsStream(int limit) {
     final uid = _uid;
     if (uid == null) return const Stream.empty();
     return _firestore
@@ -15,6 +15,7 @@ class NotificationController extends GetxController {
         .doc(uid)
         .collection('notifications')
         .orderBy('createdAt', descending: true)
+        .limit(limit)
         .snapshots();
   }
 
@@ -38,30 +39,30 @@ class NotificationController extends GetxController {
         .doc(uid)
         .collection('notifications')
         .doc(notificationId)
-        .update({
-          'isRead': true,
-          'readAt': FieldValue.serverTimestamp(),
-        });
+        .update({'isRead': true, 'readAt': FieldValue.serverTimestamp()});
   }
 
   Future<void> markAllAsRead() async {
     final uid = _uid;
     if (uid == null) return;
-    final snapshot = await _firestore
+    final query = _firestore
         .collection('users')
         .doc(uid)
         .collection('notifications')
         .where('isRead', isEqualTo: false)
-        .get();
-    if (snapshot.docs.isEmpty) return;
-
-    final batch = _firestore.batch();
-    for (final doc in snapshot.docs) {
-      batch.update(doc.reference, {
-        'isRead': true,
-        'readAt': FieldValue.serverTimestamp(),
-      });
+        .limit(400);
+    while (_uid == uid) {
+      final snapshot = await query.get(const GetOptions(source: Source.server));
+      if (snapshot.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in snapshot.docs) {
+        batch.update(doc.reference, {
+          'isRead': true,
+          'readAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      if (snapshot.size < 400) return;
     }
-    await batch.commit();
   }
 }

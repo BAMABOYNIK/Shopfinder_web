@@ -15,3 +15,9 @@ void initialize(Future<void> Function(Map<String, dynamic>, String) receive) {
     return completion.toJS;
   }).toJS);
 }
+@JS('shopfinderClearAnnouncements')
+external JSPromise<JSAny?> _clear();
+Future<void> clearToken()async{await _clear().toDart;}
+@JS('shopfinderRestoreAnnouncements')
+external JSPromise<JSString?> _restore(JSString key);
+Future<String?> restore(String key)async=>(await _restore(key.toJS).toDart)?.toDart;

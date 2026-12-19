@@ -1,3 +1,5 @@
+> Historical document. This release removes automated Bulkpe payouts. Follow START_HERE.md in the project root.
+
 # ShopFinder Bulkpe payout integration
 
 This integration sends approved ShopFinder withdrawal requests to Bulkpe from

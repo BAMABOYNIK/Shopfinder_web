@@ -16,7 +16,7 @@ async function drainNotificationEvents() {
 window.shopfinderListenNotificationEvents = callback => {
   notificationCallback = callback;
   // Restore foreground delivery after a page reload without prompting again.
-  if ('Notification' in window && Notification.permission === 'granted') {
+  if ('serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') {
     navigator.serviceWorker.getRegistration('firebase-cloud-messaging-push-scope').then(registration => {
       if (registration) setupForegroundNotifications(registration);
     }).catch(e => console.warn('Foreground push setup deferred', e));
@@ -28,8 +28,9 @@ window.shopfinderListenNotificationEvents = callback => {
 };
 window.shopfinderEnableNotifications = async vapidKey => {
   if (!('serviceWorker' in navigator) || !('Notification' in window)) throw Error('This browser does not support push notifications.');
+  vapidKey ||= window.SHOPFINDER_WEB_PUSH_VAPID_KEY;
   if (!vapidKey) throw Error('Web push VAPID key is not configured.');
-  const permission = await Notification.requestPermission();
+  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (permission !== 'granted') throw Error('Notification permission was not granted.');
   const registration = await navigator.serviceWorker.register('firebase-messaging-sw.js', {scope: 'firebase-cloud-messaging-push-scope'});
   await new Promise(resolve => {
@@ -50,3 +51,12 @@ function setupForegroundNotifications(registration) {
   }
   return messaging;
 }
+window.shopfinderClearAnnouncements = async () => {
+  if (!('serviceWorker' in navigator)) return;
+  const r=await navigator.serviceWorker.getRegistration('firebase-cloud-messaging-push-scope');
+  if(r)await setupForegroundNotifications(r).deleteToken();
+};
+window.shopfinderRestoreAnnouncements = async key => {
+  if(!('Notification' in window)||Notification.permission!=='granted') return null;
+  return window.shopfinderEnableNotifications(key);
+};

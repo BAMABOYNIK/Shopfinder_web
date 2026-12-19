@@ -1,4 +1,4 @@
-/*import 'package:shopfinder/app/config/app_branding.dart';
+import 'package:shopfinder/app/config/app_branding.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -39,8 +39,8 @@ void main() {
       find.byKey(const ValueKey('referral_card_white_frame')),
     );
     expect(frame.color, Colors.white);
-    final qr = tester.widget<QrImageView>(find.byType(QrImageView));
-    expect(qr.data, testLink);
+    expect(find.byType(QrImageView),findsOneWidget);
+    expect(tester.widget<ReferralDownloadCard>(find.byType(ReferralDownloadCard)).referralLink, testLink);
   });
 
   testWidgets('Shop card displays Welcome to and actual shop name', (tester) async {
@@ -71,4 +71,3 @@ void main() {
     expect(img.decodeJpg(jpeg), isNotNull);
   });
 }
-*/

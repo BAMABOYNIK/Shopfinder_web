@@ -1,7 +1,6 @@
-'use strict';
 const {name: APP_NAME} = require("../../app_branding.json");
 /* eslint-disable require-jsdoc, no-control-regex */
-
+"use strict";
 
 const BULKPE_BASE_URL = "https://api.bulkpe.in/client";
 const DEFAULT_TIMEOUT_MS = 25000;

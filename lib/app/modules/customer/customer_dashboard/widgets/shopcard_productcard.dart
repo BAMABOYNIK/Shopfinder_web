@@ -45,6 +45,7 @@ import '../../customer_widgets/wishlist_heart_button.dart';
                       color: Colors.white,
                       child: CachedNetworkImage(
                         imageUrl: product.mainImage ?? '',
+                        memCacheWidth: 640,
                         fit: BoxFit.cover,
                         placeholder:
                             (_, __) => Container(
@@ -281,6 +282,7 @@ Widget buildProductCard(ProductModel product) {
 
                   child: CachedNetworkImage(
                     imageUrl: product.mainImage ?? '',
+                    memCacheWidth: 640,
 
                     width: double.infinity,
                     height: double.infinity,

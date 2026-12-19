@@ -161,28 +161,7 @@ class WalletWithdrawSheet extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'bank',
-                      label: Text('Bank'),
-                      icon: Icon(Icons.account_balance),
-                    ),
-                    ButtonSegment(
-                      value: 'upi',
-                      label: Text('UPI'),
-                      icon: Icon(Icons.qr_code_2),
-                    ),
-                  ],
-                  selected: {controller.paymentMethod.value},
-                  onSelectionChanged: (value) {
-                    if (controller.unionManualVerification.value && value.first == 'upi') {
-                      Get.snackbar('Bank only', 'Union Bank manual verification supports bank accounts only.');
-                      return;
-                    }
-                    controller.paymentMethod.value = value.first;
-                  },
-                ),
+                const Text('Bank account'),
                 const SizedBox(height: 12),
                 if (controller.paymentMethod.value == 'bank') ...[
                   TextField(
@@ -303,7 +282,7 @@ class WalletWithdrawSheet extends StatelessWidget {
               const SizedBox(height: 8),
               const Text(
                 'Verified bank and UPI beneficiaries are paid securely through '
-                'Bulkpe. Security and referral-ledger checks run on the server.',
+                'Union Bank. Security and referral-ledger checks run on the server.',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],
@@ -498,28 +477,7 @@ class WalletWithdrawSheet extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                        value: 'bank',
-                        label: Text('Bank'),
-                        icon: Icon(Icons.account_balance),
-                      ),
-                      ButtonSegment(
-                        value: 'upi',
-                        label: Text('UPI'),
-                        icon: Icon(Icons.qr_code_2),
-                      ),
-                    ],
-                    selected: {controller.paymentMethod.value},
-                    onSelectionChanged: (value) {
-                      if (controller.unionManualVerification.value && value.first == 'upi') {
-                        Get.snackbar('Bank only', 'Union Bank manual verification supports bank accounts only.');
-                        return;
-                      }
-                      controller.paymentMethod.value = value.first;
-                    },
-                  ),
+                  const Text('Bank account'),
                   const SizedBox(height: 12),
                   if (controller.paymentMethod.value == 'bank') ...[
                     TextField(

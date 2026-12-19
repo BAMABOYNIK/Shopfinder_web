@@ -44,9 +44,39 @@ function chunk(items, size) {
   return result;
 }
 
+function requireAdmin(context) {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "Admin login required.");
+  }
+  if (context.auth.token.admin !== true) {
+    throw new functions.https.HttpsError("permission-denied", "Admin permission required.");
+  }
+  return context.auth.uid;
+}
+
+function cleanTtext(value, maxLength) {
+  return String(value || "").trim().slice(0, maxLength);
+}
+
+
+
+/**
+ * Existing helper retained, but now protected so an arbitrary caller cannot
+ * grant admin privileges. An existing admin can promote another Firebase UID.
+ */
+/*exports.makeAdmin = functions.https.onCall(async (data, context) => {
+
+  const uid = cleanTtext(data && data.uid, 128);
+  if (!uid) {
+    throw new functions.https.HttpsError("invalid-argument", "uid is required.");
+  }
+  await admin.auth().setCustomUserClaims(uid, {admin: true});
+  return {success: true};
+});*/
+
 const walletSystem = require("./wallet_secure_system");
 const unionSystem = require("./wallet_withdraw_union_bulk_patch");
-const bulkpeSystem = require("./bulkpe_payout");
+
 
 
 const NOTIFICATION_ROUTES = ["notifications", "home", "shop_details", "profile", "orders", "rewards", "settings"];
@@ -89,7 +119,7 @@ function validateNotificationNavigation(input) {
 // Admin notification functions below...
 /**
  * Creates an in-app notification under users/{uid}/notifications/{campaignId}.
- * Monomart's existing sendPushForUserNotification Firestore trigger then
+ * ShopFinder's existing sendPushForUserNotification Firestore trigger then
  * delivers the FCM push, so users do not receive duplicate pushes.
  */
 exports.sendAdminNotification = functions
@@ -112,6 +142,10 @@ exports.sendAdminNotification = functions
 
       const navigation = validateNotificationNavigation(data || {});
 
+      if(process.env.ADMIN_TOPIC_SEND==="true" && audience!=="selected"){
+        return require("./broadcast").adminCampaign(db,admin,adminUid,audience,
+          {...navigation,title,message,type:"admin_announcement",source:"admin"});
+      }
       let userDocs = [];
       if (audience === "selected") {
         const requested = Array.isArray(data && data.userIds) ? data.userIds : [];
@@ -220,7 +254,8 @@ exports.listAdminNotificationCampaigns = functions.https.onCall(async (data, con
         title: String(value.title || ""),
         message: String(value.message || ""),
         audience: String(value.audience || "all"),
-        recipientCount: Number(value.recipientCount || 0),
+        delivery:value.delivery||"individual",
+        recipientCount: value.delivery==="topic"?null:Number(value.recipientCount || 0),
         status: String(value.status || "sent"),
         createdAtMillis: value.createdAt && value.createdAt.toMillis
           ? value.createdAt.toMillis()
@@ -843,17 +878,7 @@ exports.adminMigrateLegacyPayoutMethods =
 exports.sendPushForUserNotification =
     unionSystem1.sendPushForUserNotification;
 
-// Bulkpe automated payout processing and reconciliation.
-exports.processBulkpeApprovedPayout =
-    bulkpeSystem.processBulkpeApprovedPayout;
-exports.bulkpeWebhook = bulkpeSystem.bulkpeWebhook;
-exports.reconcileBulkpePayouts = bulkpeSystem.reconcileBulkpePayouts;
-exports.adminRefreshBulkpePayout =
-    bulkpeSystem.adminRefreshBulkpePayout;
-exports.adminStartBulkpePayout =
-    bulkpeSystem.adminStartBulkpePayout;
-exports.adminFetchBulkpeBalance =
-    bulkpeSystem.adminFetchBulkpeBalance;
+
 
 
 
@@ -882,7 +907,7 @@ const packageNotifications = require("./package_notifications");
 exports.notifyRechargeStatus = packageNotifications.notifyRechargeStatus;
 exports.notifyPackageExpiry = packageNotifications.notifyPackageExpiry;
 
-// Monomart 20-second product video API (server-enforced package slots).
+// ShopFinders 20-second product video API (server-enforced package slots).
 const productVideos = require('./product_videos');
 // Enforce five free listings and paid quotas atomically on new product writes.
 exports.createShopProduct = require("./shop_product_quota").createShopProduct;
@@ -897,7 +922,7 @@ exports.expireProductVideoReservations = productVideos.expireProductVideoReserva
 exports.referralShopLanding = require("./referral_shop_landing").referralShopLanding;
 exports.productShareLanding = require("./product_share_landing").productShareLanding;
 
-// Union Bank manual bank-account verification (admin-only callables).
+// Monomart Union Bank manual ₹1 verification (admin calls; server-only bank data).
 const unionVerification = require('./union_bank_verification');
 exports.adminGenerateUnionVerificationBatch = unionVerification.adminGenerateUnionVerificationBatch;
 exports.adminListUnionVerificationBatches = unionVerification.adminListUnionVerificationBatches;
@@ -907,3 +932,11 @@ exports.adminGetUnionVerificationTemplate = unionVerification.adminGetUnionVerif
 exports.adminSetUnionVerificationTemplate = unionVerification.adminSetUnionVerificationTemplate;
 exports.adminDownloadUnionVerificationBatch = unionVerification.adminDownloadUnionVerificationBatch;
 exports.adminFindUnionVerificationFilesByAccountSuffix = unionVerification.adminFindUnionVerificationFilesByAccountSuffix;
+
+exports.syncBrowserAnnouncementTopics=functions.https.onCall((data,ctx)=>require('./broadcast').web(admin,functions,data,ctx));
+const media = require('./media');
+exports.authorizePublicImage=functions.runWith(media.options||{}).https.onCall((data,ctx)=>media.image(db,functions,data,ctx));
+const counters=require('./counters');
+exports.getShopFollowerCount=functions.https.onCall((data,ctx)=>counters.followers(db,functions,data,ctx));
+exports.syncUnreadCount=functions.runWith({failurePolicy:true}).firestore.document('users/{uid}/notifications/{id}')
+  .onWrite((change,ctx)=>counters.changed(change)?counters.refresh(db,db.collection('users').doc(ctx.params.uid)):null);

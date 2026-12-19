@@ -77,9 +77,9 @@ class ReportFeedbackController extends GetxController {
     try {
       final picked = await _imagePicker.pickImage(
         source: source,
-        imageQuality: 82,
-        maxWidth: 1800,
-        maxHeight: 1800,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 1600,
       );
       if (picked == null) return;
 

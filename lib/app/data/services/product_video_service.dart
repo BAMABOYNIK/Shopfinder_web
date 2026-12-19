@@ -1,3 +1,5 @@
+import 'public_media.dart';
+import 'media_adapter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -25,14 +27,14 @@ class ProductVideoService {
     final data = shop.data() ?? <String, dynamic>{};
     var limit = (data['videoLimit'] as num?)?.toInt() ?? 0;
     if (limit == 0 && (data['activePackageId'] as String? ?? '').isNotEmpty) {
-      final package = await _db.collection('packages')
-          .doc(data['activePackageId'] as String).get();
+      final package =
+          await _db
+              .collection('packages')
+              .doc(data['activePackageId'] as String)
+              .get();
       limit = (package.data()?['videoLimit'] as num?)?.toInt() ?? 0;
     }
-    return ProductVideoQuota(
-      (data['videoUsed'] as num?)?.toInt() ?? 0,
-      limit,
-    );
+    return ProductVideoQuota((data['videoUsed'] as num?)?.toInt() ?? 0, limit);
   }
 
   /// Validate after recording or picking. Camera's maxDuration is not a
@@ -60,35 +62,50 @@ class ProductVideoService {
     }
   }
 
-  static Future<void> save({
+  static Future<String> save({
     required String shopId,
     required String productId,
     required XFile file,
   }) async {
     await validateLocal(file);
+    final original = await file.readAsBytes();
+    final smaller =
+        original.length > 4 * 1024 * 1024 ? await encodeVideo(original) : null;
+    final bytes = smaller ?? original;
     final begin = await _functions.httpsCallable('beginProductVideo').call({
+      'useR2': PublicMedia.enabled,
       'shopId': shopId,
       'productId': productId,
     });
     final token = (begin.data as Map)['token'].toString();
     final storagePath = 'products/videos/$shopId/$productId/$token.mp4';
-    final ext = file.name.split('.').last.toLowerCase();
-    final contentType = ext == 'mov'
-        ? 'video/quicktime'
-        : ext == 'm4v' ? 'video/x-m4v' : 'video/mp4';
+    final ext =
+        smaller != null ? 'mp4' : file.name.split('.').last.toLowerCase();
+    final contentType =
+        ext == 'mov'
+            ? 'video/quicktime'
+            : ext == 'm4v'
+            ? 'video/x-m4v'
+            : 'video/mp4';
     try {
-      // putData supports browser-picked XFiles (blob: URLs) and native files.
-      // The local size check happens before the quota reservation.
-      final bytes = await file.readAsBytes();
-      await FirebaseStorage.instance.ref(storagePath).putData(
-        bytes,
-        SettableMetadata(contentType: contentType),
-      );
-      await _functions.httpsCallable('completeProductVideo').call({
-        'shopId': shopId,
-        'productId': productId,
-        'token': token,
-      });
+      final grant = (begin.data as Map)['grant'];
+      if (grant is Map) {
+        await PublicMedia.send(grant, bytes, contentType);
+      } else {
+        await FirebaseStorage.instance
+            .ref(storagePath)
+            .putData(
+              bytes,
+              SettableMetadata(
+                contentType: contentType,
+                cacheControl: 'private, max-age=2592000, immutable',
+              ),
+            );
+      }
+      final completed = await _functions
+          .httpsCallable('completeProductVideo')
+          .call({'shopId': shopId, 'productId': productId, 'token': token});
+      return (completed.data as Map)['videoUrl'] as String;
     } catch (_) {
       // The old video survives a failed replacement; release the pending slot.
       try {
@@ -97,7 +114,9 @@ class ProductVideoService {
           'productId': productId,
           'token': token,
         });
-      } catch (_) { /* Hourly server cleanup recovers abandoned reservations. */ }
+      } catch (_) {
+        /* Hourly server cleanup recovers abandoned reservations. */
+      }
       rethrow;
     }
   }

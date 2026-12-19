@@ -97,6 +97,25 @@ class AddProductController extends GetxController {
     }
   }
 
+  /// Explicitly save the recorded/selected video. New products must be created
+  /// first because the video backend requires an existing product ID.
+  Future<void> saveRecordedVideo() async {
+    if (selectedVideo.value == null || videoBusy.value || isLoading.value) return;
+    if (!isEditMode.value) {
+      await submitProduct();
+      return;
+    }
+    videoBusy.value = true;
+    try {
+      final saved = await _saveSelectedVideo(productId);
+      if (saved) {
+        Get.snackbar('Video saved', 'Your product video has been saved.');
+      }
+    } finally {
+      videoBusy.value = false;
+    }
+  }
+
   Future<void> deleteProductVideo() async {
     final id = originalProduct?.productId;
     final shopId = ShopGlobal.instance.shopId;
@@ -119,7 +138,8 @@ class AddProductController extends GetxController {
     final video = selectedVideo.value;
     if (video == null) return true;
     try {
-      await ProductVideoService.save(
+      Get.snackbar('Uploading video','Keep this screen open until your video is saved.');
+      currentVideoUrl.value = await ProductVideoService.save(
         shopId: ShopGlobal.instance.shopId,
         productId: savedProductId,
         file: video,
@@ -180,12 +200,8 @@ class AddProductController extends GetxController {
         throw StateError('Shop not found');
       }
       final quota = ShopProductQuota.fromShopData(shopDoc.data()!);
-      final products = await FirebaseFirestore.instance
-          .collection('products').where('shopId', isEqualTo: shopId)
-          .get(const GetOptions(source: Source.server));
-      final used = products.docs
-          .where((doc) => ShopProductQuota.isListedProduct(doc.data())).length;
-      if (used >= quota.limit) {
+      final used = await quota.usageIfPossiblyFull(shopId,shopDoc.data());
+      if (used != null && used >= quota.limit) {
         await showProductLimitDialog(shopId: shopId, used: used, quota: quota);
         return false;
       }
@@ -571,7 +587,7 @@ class AddProductController extends GetxController {
 
   // Image Pickers
   Future<void> pickMainImage() async {
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 90);
+    final picked = await picker.pickImage(source: ImageSource.gallery);
     if (picked != null) {
       final cropped = await ImageCropHelper.cropProductImage(picked);
       if (cropped != null) {
@@ -581,7 +597,7 @@ class AddProductController extends GetxController {
   }
 
   Future<void> pickGallery() async {
-    final picked = await picker.pickMultiImage(imageQuality: 90);
+    final picked = await picker.pickMultiImage();
     if (picked.isNotEmpty) {
       for (final image in picked.take(4)) {
         final cropped = await ImageCropHelper.cropProductImage(image);
@@ -615,10 +631,9 @@ class AddProductController extends GetxController {
         mainImage.value!,
         productId,
       );
-      final galleryUrls = await Future.wait(
-        galleryImages.map(
-          (f) => StorageService.uploadProductGalleryImage(f, productId),
-        ),
+      final galleryUrls = await StorageService.uploadBatch(
+        galleryImages,
+        (f) => StorageService.uploadProductGalleryImage(f, productId),
       );
 
       final general = {
@@ -703,10 +718,9 @@ class AddProductController extends GetxController {
           );
         }
         if (galleryImages.isNotEmpty) {
-          final uploaded = await Future.wait(
-            galleryImages.map(
-              (f) => StorageService.uploadProductGalleryImage(f, productId),
-            ),
+          final uploaded = await StorageService.uploadBatch(
+            galleryImages,
+            (f) => StorageService.uploadProductGalleryImage(f, productId),
           );
           newGalleryUrls.addAll(uploaded);
         }
@@ -768,10 +782,9 @@ class AddProductController extends GetxController {
           productId,
         );
 
-        final galleryUrls = await Future.wait(
-          galleryImages.map(
-            (f) => StorageService.uploadProductGalleryImage(f, productId),
-          ),
+        final galleryUrls = await StorageService.uploadBatch(
+          galleryImages,
+          (f) => StorageService.uploadProductGalleryImage(f, productId),
         );
 
         final general = {

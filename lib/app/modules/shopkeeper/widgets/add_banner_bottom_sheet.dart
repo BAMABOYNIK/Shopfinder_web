@@ -114,7 +114,7 @@ class AddBannerBottomSheet {
                               final ImagePicker picker = ImagePicker();
                               final selectedImage = await picker.pickImage(
                                 source: ImageSource.gallery,
-                                imageQuality: 90,
+
                               );
                               if (selectedImage != null) {
                                 final croppedImage =

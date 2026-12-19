@@ -26,7 +26,7 @@ async function visit(route, {active = true, agent = 'Android'} = {}) {
   const exports = {};
   const dependencies = {'firebase-functions': {https: {onRequest: fn => fn}},
     'firebase-admin': {firestore: () => db}, './app_branding.json': brand,
-    './product_share_landing': {_escapeHtml: s => String(s).replaceAll('&', '&amp;')}};
+    './product_share_landing': {_htmlEscape: s => String(s).replaceAll('&', '&amp;')}};
   vm.runInNewContext(source, {exports, URL, console, require: name => dependencies[name]});
   const url = new URL(route, brand.appBaseUrl);
   const res = {set() {return this;}, type() {return this;}, send(body) {this.body = body;},

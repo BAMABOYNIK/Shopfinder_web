@@ -59,7 +59,8 @@ class UserProfileUpdateController extends GetxController {
       final XFile? pickedFile = await _picker.pickImage(
         source: fromCamera ? ImageSource.camera : ImageSource.gallery,
         imageQuality: 75,
-        maxWidth: 800,
+        maxWidth: 640,
+        maxHeight: 640,
       );
 
       if (pickedFile != null) {

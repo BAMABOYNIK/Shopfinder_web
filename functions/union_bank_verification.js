@@ -94,6 +94,7 @@ exports.queuePayoutMethod = async (data, ctx) => {
   }
   const settingsSnap = await db.collection('walletSettings').doc('default').get();
   const settings = settingsSnap.data() || {};
+  if (!require('./union_policy').configured(settings)) fail('Check Union Bank settings.');
   const max = Number(settings.maxActiveBeneficiaries || 4);
   const id = fingerprint('bank', account, ifsc);
   const methods = db.collection('users').doc(uid).collection('payoutMethods');

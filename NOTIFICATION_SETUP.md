@@ -1,3 +1,5 @@
+> For the shared MonoMart backend and current web rollout, follow [START_HERE.md](START_HERE.md) first.
+
 # Admin-configured notification actions
 
 This project includes the client, browser worker, iOS service extension and shared Firebase backend. The two uploaded user-project archives were byte-for-byte equivalent in file contents, so both delivered versions use the same implementation.

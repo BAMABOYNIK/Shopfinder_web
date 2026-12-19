@@ -229,13 +229,22 @@ class CreateShopController extends GetxController {
   }
 
   Future<void> pickLogo() async {
-    final picked = await picker.pickImage(source: ImageSource.gallery);
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 640,
+      maxHeight: 640,
+      imageQuality: 84,
+    );
     if (picked != null) logoFile.value = picked;
     update();
   }
 
   Future<void> pickGalleryImages() async {
-    final picked = await picker.pickMultiImage();
+    final picked = await picker.pickMultiImage(
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 82,
+    );
     if (picked.isEmpty) return;
     final remaining = 5 - galleryFiles.length;
     if (remaining <= 0) {
@@ -247,7 +256,11 @@ class CreateShopController extends GetxController {
 
 
   Future<void> pickBannerImages() async {
-    final picked = await picker.pickMultiImage();
+    final picked = await picker.pickMultiImage(
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 82,
+    );
     if (picked.isEmpty) return;
 
     final remaining = 5 - bannerFiles.length;
@@ -410,15 +423,13 @@ class CreateShopController extends GetxController {
         logoFile.value!,
         shopId,
       );
-      final galleryUrls = await Future.wait(
-        galleryFiles.map(
-          (file) => StorageService.uploadShopGallery(file, shopId),
-        ),
+      final galleryUrls = await StorageService.uploadBatch(
+        galleryFiles,
+        (file) => StorageService.uploadShopGallery(file, shopId),
       );
-      final bannerUrls = await Future.wait(
-        bannerFiles.map(
-          (file) => StorageService.uploadShopBanner(file, shopId),
-        ),
+      final bannerUrls = await StorageService.uploadBatch(
+        bannerFiles,
+        (file) => StorageService.uploadShopBanner(file, shopId),
       );
 
       final categories = selectedCategories.toList();

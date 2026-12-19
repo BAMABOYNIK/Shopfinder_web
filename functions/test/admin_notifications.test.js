@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 // Load the real entry point while replacing external services. These tests
 // never contact Firebase, payment providers, or notification recipients.
-function loadApp({users = [], campaigns = [], failCommit = false} = {}) {
+function loadApp({topicMode = false, users = [], campaigns = [], failCommit = false} = {}) {
   const writes = [];
   const commitSizes = [];
   let listedLimit;
@@ -77,6 +77,7 @@ function loadApp({users = [], campaigns = [], failCommit = false} = {}) {
   const functions = {
     https: {HttpsError, onCall: (handler) => handler,
       onRequest: (handler) => handler},
+    firestore:{document:()=>({onWrite:f=>f})},
     runWith: () => functions,
   };
   const exported = {};
@@ -84,7 +85,7 @@ function loadApp({users = [], campaigns = [], failCommit = false} = {}) {
       fs.readFileSync(path.join(__dirname, "../index.js"), "utf8"),
       {
         exports: exported,
-        process: {env: {}},
+        process: {env: {ADMIN_TOPIC_SEND: String(topicMode)}},
         console: {log() {}, error() {}},
         require(name) {
           if (name === "firebase-functions") return functions;
@@ -251,4 +252,16 @@ test("admin announcements without explicit buttons get default View and Remind L
   assert.equal(inbox.value.buttons[0].id, "button_0");
   assert.equal(inbox.value.buttons[1].action, "remind_later");
   assert.equal(inbox.value.buttons[1].id, "button_1");
+});
+
+test("all-user broadcasts deliver to all eligible accounts", async () => {
+  const app = loadApp({users: [{id: "a"}, {id: "b"}, {id: "c", is_deleted: true}]});
+  const result = await app.exported.sendAdminNotification({...message, audience: "all"}, adminContext);
+  assert.equal(result.recipientCount, 2);
+  assert.deepEqual(app.commitSizes, [2]);
+});
+test("selected recipients remain private in topic mode",async()=>{
+ const app=loadApp({topicMode:true,users:[{id:'a'},{id:'b'}]});
+ await app.exported.sendAdminNotification({...message,audience:'selected',userIds:['a']},adminContext);
+ assert.deepEqual(app.writes.filter(w=>w.path!=='campaign').map(w=>w.path),['users/a/notifications/campaign-1']);
 });

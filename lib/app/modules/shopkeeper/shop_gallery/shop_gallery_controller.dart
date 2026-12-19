@@ -74,14 +74,23 @@ class ShopGalleryController extends GetxController {
   }
 
   Future<void> pickLogo() async {
-    final picked = await picker.pickImage(source: ImageSource.gallery);
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 640,
+      maxHeight: 640,
+      imageQuality: 84,
+    );
     if (picked != null) {
       logoFile.value = picked;
     }
   }
 
   Future<void> pickGalleryImages() async {
-    final picked = await picker.pickMultiImage();
+    final picked = await picker.pickMultiImage(
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 82,
+    );
     if (picked.isNotEmpty) {
       final remainingSlots = 5 - displayGalleryImages.length;
       final toAdd = picked.take(remainingSlots).toList();

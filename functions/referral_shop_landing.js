@@ -3,7 +3,7 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const brand = require('./app_branding.json');
-const {_escapeHtml: escape} = require('./product_share_landing');
+const {_htmlEscape: escape} = require('./product_share_landing');
 
 async function findVisibleShop(db, code) {
   const users = await db.collection('users').where('referralCode', '==', code).limit(1).get();

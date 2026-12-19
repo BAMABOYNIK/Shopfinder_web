@@ -4,33 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Open Monomart</title>
+  <meta name="description" content="Open Monomart on Android or continue in the web app.">
   <script>
-    // Referral links retain the existing Android install-referrer path.
-    // Non-Android visitors use the already implemented Flutter Web registration.
-    const playStoreUrl = "https://play.google.com/store/apps/details?id=com.codenest.shopfinder";
-    const webAppUrl = "https://monomart.web.app";
-    const params = new URLSearchParams(window.location.search);
-    const code = (params.get('ref_code') || params.get('ref') || '').trim().toUpperCase();
-    const referral = window.location.pathname === '/register' && /^[A-Z0-9]{8}$/.test(code);
-    const isAndroid = /Android/i.test(navigator.userAgent || '');
-    if (isAndroid) {
-      const referrer = referral
-        ? '&referrer=' + encodeURIComponent(new URLSearchParams({ref_code: code}).toString())
-        : '';
-      window.location.replace(playStoreUrl + referrer);
-    } else {
-      const destination = referral
-        ? webAppUrl + '/register?ref_code=' + encodeURIComponent(code)
-        : webAppUrl;
+    (function () {
+      const playStoreUrl = "https://play.google.com/store/apps/details?id=com.codenest.shopfinder";
+      const webAppUrl = "https://monomart.web.app";
+      const params = new URLSearchParams(window.location.search);
+      const rawCode = (params.get('ref_code') || params.get('ref') || '').trim().toUpperCase();
+      const isRegistration = window.location.pathname === '/register';
+      const code = isRegistration && /^[A-Z0-9]{8}$/.test(rawCode) ? rawCode : null;
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
+      const destination = isAndroid
+        ? (code
+          ? playStoreUrl + '&referrer=' + encodeURIComponent(new URLSearchParams({ref_code: code}).toString())
+          : playStoreUrl)
+        : (isRegistration
+          ? webAppUrl + '/register' + (code ? '?ref_code=' + encodeURIComponent(code) : '')
+          : webAppUrl + '/');
       window.location.replace(destination);
-    }
+    }());
   </script>
+  <style>body{font-family:system-ui,-apple-system,sans-serif;max-width:32rem;margin:12vh auto;padding:1rem;color:#23324b}a{display:inline-block;margin:6px 10px 6px 0;color:#145acc}</style>
 </head>
 <body>
   <main>
     <h1>Open Monomart</h1>
-    <p>Android: continue with the app. Other devices: continue on the Monomart website.</p>
-    <a href="https://monomart.web.app">Continue on the website</a>
+    <p>Android users can install the app. iPhone and other-device users can use the complete web experience.</p>
+    <a href="https://monomart.web.app">Continue to Monomart web</a>
+    <a href="https://play.google.com/store/apps/details?id=com.codenest.shopfinder">Get Android app on Google Play</a>
   </main>
 </body>
 </html>

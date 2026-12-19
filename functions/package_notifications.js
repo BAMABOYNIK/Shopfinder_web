@@ -14,7 +14,7 @@ exports.notifyRechargeStatus = functions.runWith({failurePolicy: true})
         const latest = await tx.get(change.after.ref);
         if (!latest.exists) return null;
         const recharge = latest.data() || {};
-        if (!recharge.ownerId || !recharge.shopId) return null;
+        if (!recharge.ownerId || !recharge.shopId || !rechargeEvents(recharge).length) return null;
         const shop = await tx.get(db.collection("shops").doc(recharge.shopId));
         if (!shop.exists || shop.data().ownerId !== recharge.ownerId) return null;
         let packageName = recharge.packageName || "your package";
@@ -41,14 +41,22 @@ exports.notifyRechargeStatus = functions.runWith({failurePolicy: true})
       });
     });
 
-// Paginated scan uses the automatic document-ID index; no compound index needed.
+// Use the expiry index and retain overdue shops for missed-run recovery.
 // Existing expiry is not rewritten and existing entitlement behavior is preserved.
 exports.notifyPackageExpiry = functions.runWith({timeoutSeconds: 540})
     .pubsub.schedule("0 9 * * *").timeZone("Asia/Kolkata").onRun(async () => {
       const nowMillis = Date.now();
+      const progress=db.collection('_systemJobs').doc('packageExpiry');
+      const last=(await progress.get()).data()?.lastSuccess;
+      // First pass recovers historical expiries. Later passes overlap by a week.
+      const floor=Number.isSafeInteger(last)&&last<=nowMillis?last-7*86400000:null;
       let cursor = null;
       for (;;) {
-        let query = db.collection("shops").orderBy(admin.firestore.FieldPath.documentId()).limit(200);
+        let query = db.collection("shops")
+            .where("packageExpiryDate", "<=", admin.firestore.Timestamp.fromMillis(nowMillis + 3 * 86400000))
+            .orderBy("packageExpiryDate")
+            .select("packageExpiryDate", "packageStatus").limit(200);
+        if(floor!==null)query=query.where('packageExpiryDate','>=',admin.firestore.Timestamp.fromMillis(floor));
         if (cursor) query = query.startAfter(cursor);
         const page = await query.get();
         if (page.empty) break;
@@ -71,7 +79,8 @@ exports.notifyPackageExpiry = functions.runWith({timeoutSeconds: 540})
           });
         }
         cursor = page.docs[page.docs.length - 1];
-        if (page.size < 200) break;
+        if(page.size<200)break;
       }
+      await progress.set({lastSuccess:nowMillis});
       return null;
     });

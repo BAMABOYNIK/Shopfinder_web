@@ -48,6 +48,25 @@ class ShopProductQuota {
     );
   }
 
+  /// A null result means there is room even if every document is listed.
+  /// At the limit, count listed products exactly to honour both delete flags.
+  /// The server checks again atomically when it creates the listing.
+  Future<int?> usageIfPossiblyFull(String shopId,[Map<String,dynamic>? shop]) async {
+    final count=shop?['productUsage'];
+    if(count is int&&count>=0&&count<limit&&shop?['productUsageRevision']==(shop?['productQuotaRevision']??0))return null;
+    final query = FirebaseFirestore.instance
+        .collection('products')
+        .where('shopId', isEqualTo: shopId);
+    try {
+      final total = (await query.limit(limit).count().get()).count;
+      if (total != null && total < limit) return null;
+    } catch (_) {
+      // Older clients can still use the original server query.
+    }
+    final products = await query.get(const GetOptions(source: Source.server));
+    return products.docs.where((doc) => isListedProduct(doc.data())).length;
+  }
+
   static bool isListedProduct(Map<String, dynamic> data) =>
       data['is_deleted'] != true && data['isDeleted'] != true;
 }

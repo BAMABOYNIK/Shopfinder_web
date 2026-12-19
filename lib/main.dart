@@ -1,3 +1,4 @@
+import 'app/data/services/announcement_service.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -62,6 +63,7 @@ Future<void> main() async {
   await Get.find<GlobalLocationService>().initialize();
 
   NotificationActions.instance.initialize();
+  Announcements.instance.start();
   runApp(const MonomartApp());
 }
 

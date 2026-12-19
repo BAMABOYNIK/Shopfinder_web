@@ -702,13 +702,9 @@ class ShopDashboardController extends GetxController {
       }
       final quota = ShopProductQuota.fromShopData(shopDoc.data()!);
       shop.value = ShopModel.fromMap(shopDoc.data()!);
-      final products = await FirebaseFirestore.instance
-          .collection('products').where('shopId', isEqualTo: shopId)
-          .get(const GetOptions(source: Source.server));
-      final used = products.docs
-          .where((doc) => ShopProductQuota.isListedProduct(doc.data())).length;
-      totalProducts.value = used;
-      if (used >= quota.limit) {
+      final used=await quota.usageIfPossiblyFull(shopId,shopDoc.data());
+      if(used!=null)totalProducts.value=used;
+      if(used!=null && used>=quota.limit){
         await showProductLimitDialog(shopId: shopId, used: used, quota: quota);
         return;
       }

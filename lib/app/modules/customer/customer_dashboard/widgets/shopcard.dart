@@ -1,3 +1,5 @@
+import 'package:shopfinder/app/data/services/shop_hours.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +14,8 @@ import '../../../../routes/app_routes.dart';
 import '../../../../utils/app_colors.dart';
 import '../../../../widgets/insight_gallery.dart';
 
-Widget buildShopCard(ShopModel shop, List<ProductModel> products) {
+Widget  buildShopCard(ShopModel shop, List<ProductModel> products) {
+  final open=openAt(shop.isOpen,shop.weeklyTiming);
   final insights = shop.visibleInsightImages;
   final mode = shop.shopCardContentMode?.toLowerCase();
   final showInsights =
@@ -22,7 +25,7 @@ Widget buildShopCard(ShopModel shop, List<ProductModel> products) {
     onTap: () {
       Get.toNamed(
         AppRoutes.customersShopDetails,
-        arguments: {'shopId': shop.shopId}, // Pass shopId here
+        arguments: shop,//{'shopId': shop.shopId}, // Pass shopId here
       );
     },
     child: Container(
@@ -75,8 +78,8 @@ Widget buildShopCard(ShopModel shop, List<ProductModel> products) {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Image.network(
-                        shop.shopLogo!,
+                      child: Image(
+                        image: CachedNetworkImageProvider(shop.shopLogo!),
                         fit: BoxFit.cover,
                         width: double.infinity,
                         height: double.infinity,
@@ -188,13 +191,13 @@ Widget buildShopCard(ShopModel shop, List<ProductModel> products) {
                     ),
                     decoration: BoxDecoration(
                       color:
-                      shop.isOpen == true
+                      open
                           ? Colors.green.shade50
                           : Colors.red.shade50,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color:
-                        shop.isOpen == true
+                        open
                             ? Colors.green.shade200
                             : Colors.red.shade200,
                         width: 1,
@@ -208,7 +211,7 @@ Widget buildShopCard(ShopModel shop, List<ProductModel> products) {
                           height: 4,
                           decoration: BoxDecoration(
                             color:
-                            shop.isOpen == true
+                            open
                                 ? Colors.green
                                 : Colors.red,
                             shape: BoxShape.circle,
@@ -216,12 +219,12 @@ Widget buildShopCard(ShopModel shop, List<ProductModel> products) {
                         ),
                         const SizedBox(width: 2),
                         Text(
-                          shop.isOpen == true ? 'Open' : 'Closed',
+                          open ? 'Open' : 'Closed',
                           style: TextStyle(
                             fontSize: 8,
                             fontWeight: FontWeight.bold,
                             color:
-                            shop.isOpen == true
+                            open
                                 ? Colors.green.shade700
                                 : Colors.red.shade700,
                           ),
@@ -332,8 +335,8 @@ Widget _buildBannerCarousel(List<dynamic> banners) {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10), // same radius as container
 
-          child: Image.network(
-            url,
+          child: Image(
+            image: CachedNetworkImageProvider(url),
             fit: BoxFit.cover,
             // ── Placeholder while loading ───────────────────────────────
             loadingBuilder: (context, child, loadingProgress) {

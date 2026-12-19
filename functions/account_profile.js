@@ -293,33 +293,25 @@ exports.applyReferral = functions.https.onCall(async (data, context) => {
 
 exports.getReferralNetwork = functions.https.onCall(async (_, context) => {
   const uid = requireAuth(context);
-  const level1Snap = await db.collection('users')
-    .where('referredByUserId', '==', uid)
-    .orderBy('createdAt', 'desc')
-    .get();
-
-  const level1 = [];
-  for (const doc of level1Snap.docs) {
-    const value = doc.data() || {};
-    const level2Snap = await db.collection('users')
-      .where('referredByUserId', '==', doc.id)
-      .get();
-
-    level1.push({
-      uid: doc.id,
-      name: cleanText(value.fullName || 'User', 80),
-      joinedAt: publicJoinedAt(value),
-      level2: level2Snap.docs.map((child) => {
-        const childValue = child.data() || {};
-        return {
-          uid: child.id,
-          name: cleanText(childValue.fullName || 'User', 80),
-          joinedAt: publicJoinedAt(childValue),
-        };
-      }),
-    });
+  const users = db.collection('users');
+  const level1Snap = await users.where('referredByUserId', '==', uid)
+    .orderBy('createdAt', 'desc').select('fullName', 'createdAt').get();
+  const summary = (doc) => {
+    const value = doc.data();
+    return {uid: doc.id, name: cleanText(value.fullName || 'User', 80),
+      joinedAt: publicJoinedAt(value)};
+  };
+  const level1 = level1Snap.docs.map(doc => ({...summary(doc), level2: []}));
+  // Group direct referrals so empty branches share a single query.
+  for (let start = 0; start < level1.length; start += 10) {
+    const parents = new Map(level1.slice(start, start + 10).map(p => [p.uid, p]));
+    const children = await users.where('referredByUserId', 'in', [...parents.keys()])
+      .select('referredByUserId', 'fullName', 'createdAt').get();
+    for (const doc of children.docs) {
+      const parent = parents.get(doc.data().referredByUserId);
+      if (parent) parent.level2.push(summary(doc));
+    }
   }
-
   return {level1};
 });
 

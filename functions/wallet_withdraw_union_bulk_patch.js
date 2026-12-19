@@ -11,10 +11,7 @@ const {
   maskAccount,
   maskUpi,
 } = require('./payments/security/accountSecurity');
-const {
-  getVerificationProvider,
-} = require('./payments/providers/verificationProvider');
-
+const policy = require('./union_policy');
 const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 const Timestamp = admin.firestore.Timestamp;
@@ -30,14 +27,13 @@ const COLLECTIONS = Object.freeze({
 });
 
 const DEFAULT_SETTINGS = Object.freeze({
-  payoutProvider: 'bulkpe',
-  bulkpeBankPaymentMode: 'IMPS',
+  payoutProvider: 'union_bank_bulk',
   minWithdrawAmount: 100,
   autoPayoutLimit: 500,
   maxWithdrawalsPerMonth: 3,
   maxActiveBeneficiaries: 4,
   verificationFee: 2,
-  verificationProvider: 'bulkpe',
+  verificationProvider: 'union_bank_manual',
   //verificationProvider: 'cashfree',
   fraudFreezeScore: 100,
   reviewScore: 60,
@@ -176,7 +172,8 @@ function requireAdmin(context) {
 
 async function getWalletSettings() {
   const doc = await db.collection(COLLECTIONS.walletSettings).doc('default').get();
-  return {...DEFAULT_SETTINGS, ...(doc.exists ? doc.data() : {})};
+  if (!policy.configured(doc.data())) throw new functions.https.HttpsError('failed-precondition','Check Union Bank settings.');
+  return {...DEFAULT_SETTINGS,...doc.data()};
 }
 
 function normalizeAccount(value) {
@@ -235,757 +232,12 @@ function beneficiaryCollection(uid) {
   return db.collection(COLLECTIONS.users).doc(uid).collection('payoutMethods');
 }
 
-function verificationLedgerId(uid, attemptId, suffix) {
-  return `${uid}_${attemptId}_verification_${suffix}`;
-}
-
-async function reserveVerificationFee({uid, amount, attemptId, methodType}) {
-  if (amount <= 0) return;
-
-  await db.runTransaction(async (transaction) => {
-    const userRef = db.collection(COLLECTIONS.users).doc(uid);
-    const userDoc = await transaction.get(userRef);
-    if (!userDoc.exists) {
-      throw new functions.https.HttpsError('not-found', 'User not found.');
-    }
-    const user = userDoc.data();
-    const available = money(
-      user.availableWalletBalance ?? user.walletBalance ?? 0,
-    );
-    if (available < amount) {
-      throw new functions.https.HttpsError(
-        'failed-precondition',
-        `At least ₹${amount.toFixed(2)} is required for verification.`,
-      );
-    }
-
-    transaction.update(userRef, {
-      availableWalletBalance: FieldValue.increment(-amount),
-      verificationLockedBalance: FieldValue.increment(amount),
-      updatedAt: now(),
-    });
-    transaction.set(
-      db.collection(COLLECTIONS.verificationLogs).doc(attemptId),
-      {
-        userUid: uid,
-        methodType,
-        amount,
-        state: 'reserved',
-        createdAt: now(),
-        updatedAt: now(),
-      },
-    );
-  });
-}
-
-async function captureVerificationFee({
-  uid,
-  amount,
-  attemptId,
-  methodType,
-  provider,
-  providerReference,
-  success,
-  failureReason,
-}) {
-  await db.runTransaction(async (transaction) => {
-    const logRef = db.collection(COLLECTIONS.verificationLogs).doc(attemptId);
-    const logDoc = await transaction.get(logRef);
-    if (!logDoc.exists || logDoc.data().state !== 'reserved') return;
-
-    if (amount > 0) {
-      transaction.update(db.collection(COLLECTIONS.users).doc(uid), {
-        walletBalance: FieldValue.increment(-amount),
-        verificationLockedBalance: FieldValue.increment(-amount),
-        updatedAt: now(),
-      });
-      transaction.set(
-        db.collection(COLLECTIONS.walletLedger)
-          .doc(verificationLedgerId(uid, attemptId, 'debit')),
-        {
-          userUid: uid,
-          direction: 'debit',
-          type: 'verification',
-          ruleCode: 'beneficiary_verification_fee',
-          amount,
-          verificationAttemptId: attemptId,
-          methodType,
-          provider,
-          status: 'posted',
-          createdAt: now(),
-        },
-      );
-    }
-
-    transaction.update(logRef, {
-      state: success ? 'verified' : 'provider_rejected',
-      success,
-      provider,
-      providerReference: providerReference || null,
-      failureReason: failureReason || null,
-      completedAt: now(),
-      updatedAt: now(),
-    });
-  });
-}
-
-async function captureSuccessfulVerificationAndSave({
-  uid,
-  amount,
-  attemptId,
-  methodType,
-  provider,
-  providerReference,
-  methodRef,
-  methodPayload,
-}) {
-  await db.runTransaction(async (transaction) => {
-    const logRef = db.collection(COLLECTIONS.verificationLogs).doc(attemptId);
-    const logDoc = await transaction.get(logRef);
-    if (!logDoc.exists || logDoc.data().state !== 'reserved') {
-      throw new functions.https.HttpsError(
-        'aborted',
-        'Verification attempt is no longer reservable.',
-      );
-    }
-
-    if (amount > 0) {
-      transaction.update(db.collection(COLLECTIONS.users).doc(uid), {
-        walletBalance: FieldValue.increment(-amount),
-        verificationLockedBalance: FieldValue.increment(-amount),
-        updatedAt: now(),
-      });
-      transaction.set(
-        db.collection(COLLECTIONS.walletLedger)
-          .doc(verificationLedgerId(uid, attemptId, 'debit')),
-        {
-          userUid: uid,
-          direction: 'debit',
-          type: 'verification',
-          ruleCode: 'beneficiary_verification_fee',
-          amount,
-          verificationAttemptId: attemptId,
-          methodType,
-          provider,
-          status: 'posted',
-          createdAt: now(),
-        },
-      );
-    }
-
-    transaction.update(logRef, {
-      state: 'verified',
-      success: true,
-      provider,
-      providerReference: providerReference || null,
-      completedAt: now(),
-      updatedAt: now(),
-    });
-    transaction.set(methodRef, methodPayload, {merge: true});
-  });
-}
-
-async function releaseVerificationFee({
-  uid,
-  amount,
-  attemptId,
-  failureReason,
-}) {
-  await db.runTransaction(async (transaction) => {
-    const logRef = db.collection(COLLECTIONS.verificationLogs).doc(attemptId);
-    const logDoc = await transaction.get(logRef);
-    if (!logDoc.exists || logDoc.data().state !== 'reserved') return;
-
-    if (amount > 0) {
-      transaction.update(db.collection(COLLECTIONS.users).doc(uid), {
-        availableWalletBalance: FieldValue.increment(amount),
-        verificationLockedBalance: FieldValue.increment(-amount),
-        updatedAt: now(),
-      });
-    }
-    transaction.update(logRef, {
-      state: 'released',
-      failureReason: failureReason || 'Provider was not reached.',
-      updatedAt: now(),
-    });
-  });
-}
-
-/*
-exports.savePayoutMethod = functions
-  .runWith({secrets: ['ACCOUNT_ENCRYPTION_KEY']})
-  .https.onCall(async (data, context) => {
-  const uid = requireAuth(context);
-  const type = String(data.paymentMethod || data.type || '').trim().toLowerCase();
-  if (!['bank', 'upi'].includes(type)) {
-    throw new functions.https.HttpsError(
-      'invalid-argument',
-      'Payment method must be bank or UPI.',
-    );
-  }
-
-  const settings = await getWalletSettings();
-  const accountNumber = type === 'bank'
-    ? normalizeAccount(data.accountNumber)
-    : null;
-  const ifsc = type === 'bank' ? normalizeIfsc(data.ifsc || data.ifscCode) : null;
-  const upiId = type === 'upi' ? normalizeUpi(data.upiId) : null;
-  const submittedName = type === 'bank'
-    ? normalizeName(data.accountHolderName)
-    : String(data.accountHolderName || '').trim();
-  const methodFingerprint = type === 'bank'
-    ? fingerprint(type, accountNumber, ifsc)
-    : fingerprint(type, upiId);
-
-  const methods = beneficiaryCollection(uid);
-  const duplicateSnap = await methods
-    .where('fingerprint', '==', methodFingerprint)
-    .limit(1)
-    .get();
-
-  if (!duplicateSnap.empty) {
-    const existing = duplicateSnap.docs[0];
-    const value = existing.data();
-    if (value.active === true && value.verified === true) {
-      return {
-        success: true,
-        methodId: existing.id,
-        beneficiaryId: existing.id,
-        accountHolderName: value.accountHolderName || '',
-        alreadyVerified: true,
-        verificationFeeCharged: 0,
-      };
-    }
-  }
-
-  const activeSnap = await methods.where('active', '==', true).get();
-  if (activeSnap.size >= Number(settings.maxActiveBeneficiaries || 4)) {
-    throw new functions.https.HttpsError(
-      'resource-exhausted',
-      `Maximum ${settings.maxActiveBeneficiaries || 4} active beneficiaries allowed. Delete one before adding another.`,
-    );
-  }
-
-  const fee = money(settings.verificationFee);
-  const attemptRef = db.collection(COLLECTIONS.verificationLogs).doc();
-  await reserveVerificationFee({
-    uid,
-    amount: fee,
-    attemptId: attemptRef.id,
-    methodType: type,
-  });
-
-  const provider = getVerificationProvider(settings);
-  let result;
-  try {
-    result = type === 'bank'
-      ? await provider.verifyBank({
-        accountNumber,
-        ifsc,
-        accountHolderName: submittedName,
-        phone: String(data.phone || ''),
-      })
-      : await provider.verifyUpi({upiId});
-  } catch (error) {
-    if (error.providerResponded === false) {
-      await releaseVerificationFee({
-        uid,
-        amount: fee,
-        attemptId: attemptRef.id,
-        failureReason: error.message,
-      });
-    } else {
-      await captureVerificationFee({
-        uid,
-        amount: fee,
-        attemptId: attemptRef.id,
-        methodType: type,
-        provider: provider.name,
-        success: false,
-        failureReason: error.message,
-      });
-    }
-    throw error;
-  }
-
-  if (result.valid !== true) {
-    await captureVerificationFee({
-      uid,
-      amount: fee,
-      attemptId: attemptRef.id,
-      methodType: type,
-      provider: result.provider || provider.name,
-      providerReference: result.reference,
-      success: false,
-      failureReason: 'Provider could not verify details.',
-    });
-    throw new functions.https.HttpsError(
-      'failed-precondition',
-      'The payout details could not be verified.',
-    );
-  }
-
-  const verifiedName = normalizeName(
-    result.accountHolderName || submittedName || 'Verified UPI User',
-  );
-  const methodRef = duplicateSnap.empty
-    ? methods.doc(methodFingerprint)
-    : duplicateSnap.docs[0].ref;
-  const payload = {
-    type,
-    active: true,
-    verified: true,
-    isDefault: activeSnap.empty,
-    fingerprint: methodFingerprint,
-    provider: result.provider || provider.name,
-    providerReference: result.reference || null,
-    accountHolderName: verifiedName,
-    verificationCharge: fee,
-    verificationAttemptId: attemptRef.id,
-    verifiedAt: now(),
-    updatedAt: now(),
-    createdAt: now(),
-  };
-
-  if (type === 'bank') {
-    payload.accountNumberEncrypted = encrypt(accountNumber);
-    payload.accountNumberMasked = maskAccount(accountNumber);
-    payload.ifsc = ifsc;
-    payload.branchName = String(data.branchName || '').trim().slice(0, 80);
-  } else {
-    payload.upiIdEncrypted = encrypt(upiId);
-    payload.upiIdMasked = maskUpi(upiId);
-  }
-
-  await captureSuccessfulVerificationAndSave({
-    uid,
-    amount: fee,
-    attemptId: attemptRef.id,
-    methodType: type,
-    provider: result.provider || provider.name,
-    providerReference: result.reference,
-    methodRef,
-    methodPayload: payload,
-  });
-
-  return {
-    success: true,
-    methodId: methodRef.id,
-    beneficiaryId: methodRef.id,
-    accountHolderName: verifiedName,
-    alreadyVerified: false,
-    verificationFeeCharged: fee,
-  };
-});*/
-
 exports.savePayoutMethod = functions.https.onCall(async (data, context) => {
-  const uid = requireAuth(context);
-
-  const type = String(
-    data.paymentMethod || data.type || '',
-  ).trim().toLowerCase();
-
-  if (!['bank', 'upi'].includes(type)) {
-    throw new functions.https.HttpsError(
-      'invalid-argument',
-      'Payment method must be bank or UPI.',
-    );
-  }
-
-  const settings = await getWalletSettings();
-  // When Union Bank is selected, never call Bulkpe for bank/UPI verification.
-  if (settings.verificationProvider === 'union_bank_manual') {
-    if (type !== 'bank') {
-      throw new functions.https.HttpsError('unimplemented', 'Union Bank manual verification currently supports bank accounts only.');
-    }
-    return require('./union_bank_verification').queuePayoutMethod(data, context);
-  }
-
-  // =========================================================
-  // NORMALIZE USER INPUT
-  // =========================================================
-
-  const accountNumber = type === 'bank'
-    ? normalizeAccount(data.accountNumber)
-    : null;
-
-  const ifsc = type === 'bank'
-    ? normalizeIfsc(data.ifsc || data.ifscCode)
-    : null;
-
-  const upiId = type === 'upi'
-    ? normalizeUpi(data.upiId)
-    : null;
-
-  const submittedName = type === 'bank'
-    ? normalizeName(data.accountHolderName)
-    : String(data.accountHolderName || '').trim();
-
-  // Fingerprint is based on the submitted bank account + IFSC.
-  // These are the same details that Cashfree verifies.
-  const methodFingerprint = type === 'bank'
-    ? fingerprint(type, accountNumber, ifsc)
-    : fingerprint(type, upiId);
-
-  const methods = beneficiaryCollection(uid);
-
-  // =========================================================
-  // CHECK EXISTING BENEFICIARY
-  // =========================================================
-
-  const duplicateSnap = await methods
-    .where('fingerprint', '==', methodFingerprint)
-    .limit(1)
-    .get();
-
-  if (!duplicateSnap.empty) {
-    const existing = duplicateSnap.docs[0];
-    const value = existing.data();
-
-    if (
-      value.active === true &&
-      value.verified === true
-    ) {
-      return {
-        success: true,
-        methodId: existing.id,
-        beneficiaryId: existing.id,
-        accountHolderName: value.accountHolderName || '',
-        bankName: value.bankName || null,
-        branchName: value.branchName || null,
-        alreadyVerified: true,
-        verificationFeeCharged: 0,
-      };
-    }
-  }
-
-  // =========================================================
-  // CHECK BENEFICIARY LIMIT
-  // =========================================================
-
-  const activeSnap = await methods
-    .where('active', '==', true)
-    .get();
-
-  if (
-    activeSnap.size >=
-    Number(settings.maxActiveBeneficiaries || 4)
-  ) {
-    throw new functions.https.HttpsError(
-      'resource-exhausted',
-      `Maximum ${settings.maxActiveBeneficiaries || 4} active beneficiaries allowed. Delete one before adding another.`,
-    );
-  }
-
-  // =========================================================
-  // RESERVE VERIFICATION FEE
-  // =========================================================
-
-  const fee = money(settings.verificationFee);
-
-  const attemptRef = db
-    .collection(COLLECTIONS.verificationLogs)
-    .doc();
-
-  await reserveVerificationFee({
-    uid,
-    amount: fee,
-    attemptId: attemptRef.id,
-    methodType: type,
-  });
-
-  // =========================================================
-  // VERIFY THROUGH SELECTED PROVIDER
-  // =========================================================
-
-  const provider = getVerificationProvider(settings);
-
-  let result;
-
-  try {
-    if (type === 'bank') {
-      result = await provider.verifyBank({
-        accountNumber,
-        ifsc,
-        accountHolderName: submittedName,
-        phone: String(data.phone || '').trim(),
-      });
-    } else {
-      result = await provider.verifyUpi({
-        upiId,
-      });
-    }
-  } catch (error) {
-    /*
-     * Provider was not reachable:
-     * release reserved verification fee.
-     */
-    if (error.providerResponded === false) {
-      await releaseVerificationFee({
-        uid,
-        amount: fee,
-        attemptId: attemptRef.id,
-        failureReason:
-          error.message || 'Verification provider could not be reached.',
-      });
-    } else {
-      /*
-       * Provider responded but rejected / failed verification:
-       * charge verification fee according to your existing flow.
-       */
-      await captureVerificationFee({
-        uid,
-        amount: fee,
-        attemptId: attemptRef.id,
-        methodType: type,
-        provider: provider.name,
-        success: false,
-        failureReason:
-          error.message || 'Verification failed.',
-      });
-    }
-
-    throw error;
-  }
-
-  // =========================================================
-  // ACCOUNT MUST BE GENUINE / VALID
-  // =========================================================
-
-  if (!result || result.valid !== true) {
-    await captureVerificationFee({
-      uid,
-      amount: fee,
-      attemptId: attemptRef.id,
-      methodType: type,
-      provider:
-        result?.provider ||
-        provider.name,
-      providerReference:
-        result?.reference ||
-        null,
-      success: false,
-      failureReason:
-        'Provider could not verify details.',
-    });
-
-    throw new functions.https.HttpsError(
-      'failed-precondition',
-      type === 'bank'
-        ? 'Bank account could not be verified.'
-        : 'UPI ID could not be verified.',
-    );
-  }
-
-  // =========================================================
-  // VERIFIED NAME
-  // =========================================================
-  //
-  // No name matching.
-  //
-  // If Cashfree returns name_at_bank through:
-  // result.accountHolderName
-  //
-  // that becomes the saved beneficiary name.
-  //
-  // User-entered name is only the fallback.
-  // =========================================================
-
-  const verifiedName = normalizeName(
-    result.accountHolderName ||
-    submittedName ||
-    'Verified UPI User',
-  );
-
-  // =========================================================
-  // METHOD DOCUMENT
-  // =========================================================
-
-  const methodRef = duplicateSnap.empty
-    ? methods.doc(methodFingerprint)
-    : duplicateSnap.docs[0].ref;
-
-  const existingCreatedAt = !duplicateSnap.empty
-    ? duplicateSnap.docs[0].data().createdAt
-    : null;
-
-  const payload = {
-    type,
-
-    active: true,
-    verified: true,
-
-    isDefault:
-      duplicateSnap.empty
-        ? activeSnap.empty
-        : (
-            duplicateSnap.docs[0].data().isDefault === true ||
-            activeSnap.empty
-          ),
-
-    fingerprint:
-      methodFingerprint,
-
-    provider:
-      result.provider ||
-      provider.name,
-
-    providerReference:
-      result.reference ||
-      null,
-
-    accountHolderName:
-      verifiedName,
-
-    verificationCharge:
-      fee,
-
-    verificationAttemptId:
-      attemptRef.id,
-
-    verifiedAt:
-      now(),
-
-    updatedAt:
-      now(),
-
-    createdAt:
-      existingCreatedAt || now(),
-  };
-
-  // =========================================================
-  // BANK
-  // =========================================================
-
-  if (type === 'bank') {
-    /*
-     * Cashfree has already confirmed that the bank account is
-     * valid at this point.
-     *
-     * Prefer details returned by Cashfree.
-     *
-     * Fall back to submitted values only when Cashfree does
-     * not return that specific field.
-     */
-
-    const verifiedAccountNumber = normalizeAccount(
-      result.accountNumber ||
-      accountNumber,
-    );
-
-    const verifiedIfsc = normalizeIfsc(
-      result.ifsc ||
-      ifsc,
-    );
-
-    payload.accountNumberEncrypted =
-      encrypt(verifiedAccountNumber);
-
-    payload.accountNumberMasked =
-      maskAccount(verifiedAccountNumber);
-
-    payload.ifsc =
-      verifiedIfsc;
-
-    payload.accountHolderName =
-      verifiedName;
-
-    payload.bankName =
-      String(
-        result.bankName || '',
-      )
-        .trim()
-        .slice(0, 100) || null;
-
-    payload.branchName =
-      String(
-        result.branch ||
-        data.branchName ||
-        '',
-      )
-        .trim()
-        .slice(0, 80) || null;
-
-    payload.accountStatus =
-      String(
-        result.accountStatus || 'VALID',
-      )
-        .trim()
-        .toUpperCase();
-
-    payload.verificationUtr =
-      result.utr ||
-      null;
-    } else {
-      // =======================================================
-      // UPI
-      // =======================================================
-
-      payload.upiIdEncrypted =
-        encrypt(upiId);
-
-      payload.upiIdMasked =
-        maskUpi(upiId);
-    }
-
-    // =========================================================
-    // SAVE VERIFIED BENEFICIARY
-    // =========================================================
-
-    await captureSuccessfulVerificationAndSave({
-      uid,
-      amount: fee,
-      attemptId: attemptRef.id,
-      methodType: type,
-      provider: result.provider || provider.name,
-      providerReference: result.reference || null,
-      methodRef,
-      methodPayload: payload,
-    });
-
-    // =========================================================
-    // RETURN RESULT TO FLUTTER
-    // =========================================================
-
-    return {
-      success: true,
-
-      methodId: methodRef.id,
-      beneficiaryId: methodRef.id,
-
-      accountHolderName: verifiedName,
-
-      bankName:
-        type === 'bank'
-          ? payload.bankName
-          : null,
-
-      branchName:
-        type === 'bank'
-          ? payload.branchName
-          : null,
-
-      accountNumberMasked:
-        type === 'bank'
-          ? payload.accountNumberMasked
-          : null,
-
-      ifsc:
-        type === 'bank'
-          ? payload.ifsc
-          : null,
-
-      verified: true,
-
-      provider:
-        result.provider ||
-        provider.name,
-
-      alreadyVerified: false,
-
-      verificationFeeCharged: fee,
-    };
-  });
+  requireAuth(context);
+  if (String(data?.paymentMethod || data?.type || '').toLowerCase() !== 'bank')
+    throw new functions.https.HttpsError('invalid-argument','Only bank accounts are supported.');
+  return require('./union_bank_verification').queuePayoutMethod(data,context);
+});
 
 async function calculateWalletAudit(userUid) {
   const ledgers = await db.collection(COLLECTIONS.walletLedger)
@@ -1131,18 +383,10 @@ async function buildSecurityChecks({uid, amount, requestedAmount = amount, metho
     ),
     securityCheck(
       'PAYOUT_METHOD',
-      'Bulkpe-compatible beneficiary',
-      (
-        method.type === 'bank' &&
-        !!method.accountNumberEncrypted &&
-        /^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(method.ifsc || ''))
-      ) || (
-        method.type === 'upi' &&
-        !!method.upiIdEncrypted &&
-        requestedAmount <= 100000
-      ),
-      'Bulkpe requires a verified bank account or a verified UPI ID. ' +
-        'UPI payouts cannot exceed ₹1,00,000.',
+      'Union Bank beneficiary',
+      method.type === 'bank' && !!method.accountNumberEncrypted &&
+        /^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(method.ifsc || '')),
+      'Select a verified bank account.',
       'high',
     ),
   ];
@@ -1210,10 +454,10 @@ exports.createWithdrawRequest = functions.https.onCall(async (data, context) => 
     const currentUserRef = db.collection(COLLECTIONS.users).doc(uid);
     const currentMethodDoc = await transaction.get(methodRef);
     const currentUserDoc = await transaction.get(currentUserRef);
-    if (!currentMethodDoc.exists || currentMethodDoc.data().active !== true) {
+    if (!policy.validMethod(currentMethodDoc.data()) || !methodDoc.updateTime.isEqual(currentMethodDoc.updateTime)) {
       throw new functions.https.HttpsError(
         'failed-precondition',
-        'Beneficiary is no longer active.',
+        'Beneficiary changed. Refresh and try again.',
       );
     }
     const currentAvailable = money(
@@ -1237,7 +481,7 @@ exports.createWithdrawRequest = functions.https.onCall(async (data, context) => 
       savedMethodId,
       beneficiaryId: savedMethodId,
       paymentMethod: method.type,
-      payoutProvider: settings.verificationProvider === 'union_bank_manual' ? 'union_bank_bulk' : (settings.payoutProvider || 'bulkpe'),
+      payoutProvider: 'union_bank_bulk',
       accountHolderName: method.accountHolderName,
       accountNumberEncrypted: method.accountNumberEncrypted || null,
       accountNumberMasked: method.accountNumberMasked || null,
@@ -1324,7 +568,7 @@ exports.adminApproveBulkWithdraw = functions.https.onCall(async (data, context) 
       throw new functions.https.HttpsError('not-found', 'Request not found.');
     }
     const request = doc.data();
-    if (request.status !== 'pending') {
+    if (request.status !== 'pending' || !policy.exportable(request)) {
       throw new functions.https.HttpsError(
         'failed-precondition',
         `Cannot approve request with status ${request.status}.`,
@@ -1342,7 +586,7 @@ exports.adminApproveBulkWithdraw = functions.https.onCall(async (data, context) 
       approvedBy: adminUid,
       approvedAt: now(),
       updatedAt: now(),
-      remarks: String(data.remarks || 'Approved by admin for Bulkpe payout.'),
+      remarks: String(data.remarks || 'Approved for Union Bank transfer.'),
     });
   });
 
@@ -1361,20 +605,8 @@ exports.adminRejectBulkWithdraw = functions.https.onCall(async (data, context) =
     }
     const request = doc.data();
     if (['completed', 'rejected', 'failed'].includes(request.status)) return;
-    if (
-      request.payoutProvider === 'bulkpe' &&
-      [
-        'payout_initiating',
-        'payout_processing',
-        'payout_uncertain',
-        'payout_manual_review',
-      ].includes(request.status)
-    ) {
-      throw new functions.https.HttpsError(
-        'failed-precondition',
-        'Bulkpe may already be processing this payout. Refresh its status instead.',
-      );
-    }
+    if (!policy.exportable(request) || !['pending','approved','security_failed'].includes(request.status))
+      throw new functions.https.HttpsError('failed-precondition','Reconcile with the bank before releasing funds.');
     const locked = money(request.lockedAmount || 0);
     if (locked > 0) {
       transaction.update(db.collection(COLLECTIONS.users).doc(request.userUid), {
@@ -1408,6 +640,7 @@ exports.adminGenerateUnionBulkFile = functions.https.onCall(async (data, context
   const snap = await db.collection(COLLECTIONS.redeemRequests)
     .where('status', '==', 'approved')
     .where('paymentMethod', '==', 'bank')
+    .where('payoutProvider','==','union_bank_bulk')
     .orderBy('requestedAt', 'asc')
     .limit(limit)
     .get();
@@ -1429,6 +662,7 @@ exports.adminGenerateUnionBulkFile = functions.https.onCall(async (data, context
 
   for (const doc of snap.docs) {
     const request = doc.data();
+    if (!policy.exportable(request)) throw new functions.https.HttpsError('failed-precondition','Review conflicting payout references.');
     const failed = Array.isArray(request.failedSecurityChecks)
       ? request.failedSecurityChecks
       : [];
@@ -1467,7 +701,8 @@ exports.adminGenerateUnionBulkFile = functions.https.onCall(async (data, context
   const fileName = `${batchRef.id}.csv`;
   const csv = `\uFEFF${rows.join('\r\n')}\r\n`;
   const batch = db.batch();
-  batch.set(batchRef, {
+  const versions = new Map(snap.docs.map(d=>[d.id,d.updateTime]));
+  batch.create(batchRef, {
     bank: 'union_bank_of_india',
     format: 'union_ebiz_five_column_csv',
     status: 'file_generated',
@@ -1487,7 +722,7 @@ exports.adminGenerateUnionBulkFile = functions.https.onCall(async (data, context
       bankFileName: fileName,
       bankFileGeneratedAt: now(),
       updatedAt: now(),
-    });
+    }, {lastUpdateTime: versions.get(requestId)});
   });
   await batch.commit();
 
@@ -2175,6 +1410,7 @@ exports.sendPushForUserNotification = functions.firestore
       redeemRequestId: String(notification.redeemRequestId || ''),
       transactionId: String(notification.transactionId || ''),
       shopId: String(notification.shopId || ''),
+      campaignId: String(notification.campaignId || ''),
       packageId: String(notification.packageId || ''),
       rechargeId: String(notification.rechargeId || ''),
     };

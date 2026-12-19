@@ -24,7 +24,7 @@ class WalletDebitController extends GetxController {
   final minWithdraw = 100.0.obs;
   final autoLimit = 500.0.obs;
   final verificationFee = 2.0.obs;
-  final unionManualVerification = false.obs;
+  final unionManualVerification = true.obs;
   final maxPerMonth = 3.obs;
   final maxBeneficiaries = 4.obs;
   final isSubmitting = false.obs;
@@ -72,7 +72,7 @@ class WalletDebitController extends GetxController {
       minWithdraw.value = (data['minWithdrawAmount'] ?? 100).toDouble();
       autoLimit.value = (data['autoPayoutLimit'] ?? 500).toDouble();
       verificationFee.value = (data['verificationFee'] ?? 2).toDouble();
-      unionManualVerification.value = data['verificationProvider'] == 'union_bank_manual';
+      unionManualVerification.value = true;
       maxPerMonth.value =
           (data['maxWithdrawalsPerMonth'] ?? 3).toInt();
       maxBeneficiaries.value =
@@ -90,7 +90,7 @@ class WalletDebitController extends GetxController {
         .listen((snapshot) {
       final values = snapshot.docs.map((doc) {
         return <String, dynamic>{'id': doc.id, ...doc.data()};
-      }).toList()
+      }).where((method) => method['type'] == 'bank').toList()
         ..sort((a, b) {
           if (a['isDefault'] == true && b['isDefault'] != true) return -1;
           if (b['isDefault'] == true && a['isDefault'] != true) return 1;
@@ -338,7 +338,7 @@ class WalletDebitController extends GetxController {
       Get.snackbar(
         'Request submitted',
         data['message'] ??
-            'Withdrawal request created for secure Bulkpe processing.',
+            'Withdrawal request created for Union Bank transfer.',
         backgroundColor: Colors.green.shade100,
       );
     } on FirebaseFunctionsException catch (error) {

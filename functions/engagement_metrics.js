@@ -106,14 +106,14 @@ exports.updateProductEngagement = functions.https.onCall(async (data, context) =
       nextState = true;
     }
 
-    if (delta !== 0) {
-      const current = Number(productSnap.get(`generalAttributes.${metric}`) || 0);
-      const next = Math.max(0, current + delta);
-      tx.update(productRef, {
-        [`generalAttributes.${metric}`]: next,
-        'generalAttributes.analyticsUpdatedAt': admin.firestore.FieldValue.serverTimestamp(),
-      });
-    }
+    // Replayed events still pass source checks but need no heartbeat write.
+    if (delta === 0) return {delta, active: nextState};
+    const current = Number(productSnap.get(`generalAttributes.${metric}`) || 0);
+    const next = Math.max(0, current + delta);
+    tx.update(productRef, {
+      [`generalAttributes.${metric}`]: next,
+      'generalAttributes.analyticsUpdatedAt': admin.firestore.FieldValue.serverTimestamp(),
+    });
 
     tx.set(stateRef, {
       uid,

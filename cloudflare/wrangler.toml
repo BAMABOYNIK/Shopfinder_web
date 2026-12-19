@@ -1,0 +1,10 @@
+name = "monomart-media"
+main = "worker.mjs"
+compatibility_date = "2025-10-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+[vars]
+WEB_ORIGINS = "https://monomart.in,https://www.monomart.in,https://monomart.web.app,https://monomart.firebaseapp.com"
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "monomart-public-media"

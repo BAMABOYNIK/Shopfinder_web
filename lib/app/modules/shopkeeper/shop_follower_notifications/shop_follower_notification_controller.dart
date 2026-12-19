@@ -11,6 +11,7 @@ class ShopFollowerNotificationController extends GetxController {
   final type = 'shop_update'.obs;
   final isSending = false.obs;
   final limit = 0.obs;
+  final followers=RxnInt();
   final used = 0.obs;
   final isLoadingAllowance = true.obs;
 
@@ -40,6 +41,10 @@ class ShopFollowerNotificationController extends GetxController {
       final limits = Map<String, dynamic>.from(data['categoryLimits'] as Map? ?? const {});
       limit.value = _toInt(limits['notifications']);
       used.value = _toInt(data['notificationUsage']);
+      try{
+        final reply=await FirebaseFunctions.instance.httpsCallable('getShopFollowerCount').call({'shopId':id});
+        followers.value=_toInt(reply.data['count']);
+      }catch(_){followers.value=null;}
     } finally {
       isLoadingAllowance.value = false;
     }
@@ -87,7 +92,8 @@ class ShopFollowerNotificationController extends GetxController {
       titleController.clear();
       messageController.clear();
       Get.back();
-      Get.snackbar('Notification sent', 'Your followed customers have been notified.');
+      Get.snackbar('Announcement published',data['status']=='push_failed'?
+        'Saved to announcements. Push delivery unconfirmed. Avoid reposting.':'Submitted for delivery to followers with alerts enabled.');
     } on FirebaseFunctionsException catch (e) {
       Get.snackbar('Unable to send', e.message ?? e.code);
       await loadAllowance();

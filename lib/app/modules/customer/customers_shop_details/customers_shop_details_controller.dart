@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/data/services/shop_hours.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -41,11 +42,21 @@ class CustomersShopDetailsController extends GetxController {
   final ShopCollectionService _collectionService = ShopCollectionService();
   final _engagement = CustomerEngagementService.instance;
   final RxString errorMessage = ''.obs;
+  late final String? _shopId;
 
   @override
   void onInit() {
     super.onInit();
-    _loadShopAndProducts();
+    final args = Get.arguments;
+    final listedShop = args is ShopModel ? args : null;
+
+    _shopId = listedShop?.shopId ??
+        (args is String
+            ? args
+            : (args is Map ? args['shopId']?.toString() : null));
+
+    _loadShopAndProducts(listedShop: listedShop);
+   // _loadShopAndProducts();
   }
 
   @override
@@ -55,7 +66,7 @@ class CustomersShopDetailsController extends GetxController {
     super.onClose();
   }
 
-  Future<void> _loadShopAndProducts() async {
+ /* Future<void> _loadShopAndProducts() async {
     try {
       isLoading.value = true;
       errorMessage.value = '';
@@ -85,9 +96,38 @@ class CustomersShopDetailsController extends GetxController {
         errorMessage.value = 'This shop is currently unavailable';
         return;
       }
+*/
+  Future<void> _loadShopAndProducts({ShopModel? listedShop}) async {
+    try {
+      isLoading.value = true;
+      errorMessage.value = '';
+
+      final shopId = _shopId;
+      if (shopId == null || shopId.isEmpty) {
+        errorMessage.value = 'Shop ID not provided';
+        return;
+      }
+
+      final shopData = listedShop ?? await firestoreService.getShop(shopId);
+
+      if (shopData == null) {
+        shop.value = null;
+        recentProducts.clear();
+        errorMessage.value = 'Shop not found';
+        return;
+      }
+
+      if (listedShop == null &&
+          (shopData.isDeleted == true || !shopData.hasActiveRecharge)) {
+        shop.value = null;
+        recentProducts.clear();
+        errorMessage.value = 'This shop is currently unavailable';
+        return;
+      }
+
 
       shop.value = shopData;
-      isShopOpen.value = shopData.isOpen ?? false;
+      isShopOpen.value = openAt(shopData.isOpen,shopData.weeklyTiming);
       totalCategories.value = shopData.shopCategories?.length ?? 0;
       await _loadFollowState(shopData);
       banners.assignAll(shopData.banners ?? const <String>[]);

@@ -407,6 +407,7 @@ service cloud.firestore {
       // --------------------------------------------------------------
       // NOTIFICATIONS
       // --------------------------------------------------------------
+      match /stats/summary {allow get: if isSelf(userId); allow write: if false;}
       match /notifications/{notificationId} {
         allow read: if isSelf(userId);
 
@@ -756,6 +757,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Public minimum supported Android build (accessible before login).
+    // Only users with an admin custom claim can change the requirement.
+    match /appSettings/forceUpdate {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /appSettings/{otherSetting} {
       allow read, write: if isAdmin();
     }
@@ -948,8 +956,17 @@ service cloud.firestore {
     }
 
     match /walletSettings/{settingId} {
-      allow read: if signedIn() || isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow get: if signedIn() && settingId == 'default'
+        && !resource.data.keys().hasAny(['bulkDebitAccountNumber','bulkCorporateId','bulkDebitIfsc']);
+      allow create, update: if isAdmin() &&
+        !request.resource.data.keys().hasAny(['bulkDebitAccountNumber','bulkCorporateId','bulkDebitIfsc']);
+    }
+    match /privateSettings/bankConfig {allow read, write: if false;}
+    match /announcementFeed/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 30;
+      allow write: if false;
     }
 
     match /referralEarnings/{earningId} {

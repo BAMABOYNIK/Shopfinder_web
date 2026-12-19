@@ -105,7 +105,11 @@ class ShopInsightController extends GetxController {
       return;
     }
 
-    final picked = await _picker.pickMultiImage();
+    final picked = await _picker.pickMultiImage(
+      maxWidth: 1920,
+      maxHeight: 1920,
+      imageQuality: 82,
+    );
     if (picked.isEmpty) return;
 
     final accepted = picked.take(remainingSlots).toList();

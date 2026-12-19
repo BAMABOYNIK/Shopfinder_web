@@ -4,6 +4,9 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 const db = admin.firestore();
+const media=require('./media');
+const runtime=functions.runWith(media.options);
+const pendingPath=(shop,id,token,r2)=>(r2?'r2:':'')+pathFor(shop,id,token);
 const bucket = admin.storage().bucket();
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_SECONDS = 20;
@@ -39,13 +42,15 @@ function stale(product) {
 }
 async function deleteQuietly(path) {
   if (!path) return;
-  try { await bucket.file(path).delete({ignoreNotFound: true}); }
+  try {
+    if(path.startsWith('r2:'))return await media.remove(path.slice(3));
+    await bucket.file(path).delete({ignoreNotFound: true}); }
   catch (e) { console.warn('Video cleanup failed:', path, e.message); }
 }
 
-const {mp4DurationSeconds} = require('./mp4_duration');
+const {readMovieDuration} = require('./mp4_duration');
 
-exports.beginProductVideo = functions.https.onCall(async (data, context) => {
+exports.beginProductVideo = runtime.https.onCall(async (data, context) => {
   const {shopId, productId} = ids(data);
   const shopRef = db.collection('shops').doc(shopId);
   const productRef = db.collection('products').doc(productId);
@@ -80,22 +85,29 @@ exports.beginProductVideo = functions.https.onCall(async (data, context) => {
     }
     const expiredToken = stale(product) ? product.videoPendingToken : null;
     const token = crypto.randomUUID();
+    const r2=data.useR2===true&&!!process.env.MEDIA_UPLOAD_ORIGIN;
+    if(r2&&!context.app)throw fail('failed-precondition','App Check required.');
+    const grant=r2?media.ticket(pathFor(shopId,productId,token)):null;
     tx.update(productRef, {
+      videoPendingR2:r2,
       videoPendingToken: token,
       videoPendingAt: admin.firestore.Timestamp.now(),
       videoPendingWasNew: !hadVideo,
     });
-    tx.update(shopRef, {videoUsed: used + (hadVideo ? 0 : 1), videoLimit: limit});
-    return {token, limit, used: used + (hadVideo ? 0 : 1), expiredToken};
+    const nextUsed = used + (hadVideo ? 0 : 1);
+    if (shop.videoUsed !== nextUsed || shop.videoLimit !== limit) {
+      tx.update(shopRef, {videoUsed: nextUsed, videoLimit: limit});
+    }
+    return {token, limit,grant,expiredR2:!!product.videoPendingR2, used: used + (hadVideo ? 0 : 1), expiredToken};
   });
   if (result.expiredToken) {
-    await deleteQuietly(pathFor(shopId, productId, result.expiredToken));
+    await deleteQuietly(pendingPath(shopId,productId,result.expiredToken,result.expiredR2));
   }
-  delete result.expiredToken;
+  delete result.expiredToken;delete result.expiredR2;
   return result;
 });
 
-exports.completeProductVideo = functions.runWith({timeoutSeconds: 120, memory: '512MB'})
+exports.completeProductVideo = functions.runWith({...media.options,timeoutSeconds: 120, memory: '512MB'})
   .https.onCall(async (data, context) => {
     const {shopId, productId} = ids(data);
     const token = String(data?.token || '');
@@ -108,6 +120,13 @@ exports.completeProductVideo = functions.runWith({timeoutSeconds: 120, memory: '
       throw fail('failed-precondition', 'Video reservation expired or changed.');
     }
     const path = pathFor(shopId, productId, token);
+    const r2=productSnap.data().videoPendingR2===true;
+    let url,seconds;
+    if(r2){
+      seconds=await media.duration(path);
+      if(!Number.isFinite(seconds)||seconds<=0||seconds>MAX_SECONDS)throw fail('invalid-argument','Invalid video.');
+      url=media.origin()+'/'+path;
+    }else{
     const file = bucket.file(path);
     let meta;
     try { [meta] = await file.getMetadata(); }
@@ -116,8 +135,11 @@ exports.completeProductVideo = functions.runWith({timeoutSeconds: 120, memory: '
         !['video/mp4', 'video/quicktime', 'video/x-m4v'].includes(meta.contentType)) {
       throw fail('invalid-argument', 'Invalid video format or file size (maximum 25 MB).');
     }
-    const [buffer] = await file.download();
-    const seconds = mp4DurationSeconds(buffer);
+    const source = bucket.file(path, {generation: meta.generation});
+    seconds = await readMovieDuration(Number(meta.size), async (start, end) => {
+      const [bytes] = await source.download({start, end, validation: false, decompress: false});
+      return bytes;
+    });
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_SECONDS) {
       throw fail('invalid-argument', 'Video must be a valid MP4/MOV file of 20 seconds or less.');
     }
@@ -126,7 +148,8 @@ exports.completeProductVideo = functions.runWith({timeoutSeconds: 120, memory: '
       downloadToken = crypto.randomUUID();
       await file.setMetadata({metadata: {...(meta.metadata || {}), firebaseStorageDownloadTokens: downloadToken}});
     }
-    const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${downloadToken}`;
+    url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${downloadToken}`;
+    }
     const oldPath = await db.runTransaction(async (tx) => {
       const [s, p] = await Promise.all([tx.get(shopRef), tx.get(productRef)]);
       authShop(context, s.data());
@@ -138,9 +161,9 @@ exports.completeProductVideo = functions.runWith({timeoutSeconds: 120, memory: '
       const old = product.videoStoragePath || '';
       tx.update(productRef, {
         videoUrl: url,
-        videoStoragePath: path,
+        videoStoragePath: r2?'r2:'+path:path,
         videoDuration: Number(seconds.toFixed(2)),
-        videoPendingToken: admin.firestore.FieldValue.delete(),
+        videoPendingR2: admin.firestore.FieldValue.delete(),videoPendingToken: admin.firestore.FieldValue.delete(),
         videoPendingAt: admin.firestore.FieldValue.delete(),
         videoPendingWasNew: admin.firestore.FieldValue.delete(),
         updatedAt: admin.firestore.Timestamp.now(),
@@ -151,7 +174,7 @@ exports.completeProductVideo = functions.runWith({timeoutSeconds: 120, memory: '
     return {success: true, videoUrl: url, duration: seconds};
   });
 
-exports.cancelProductVideo = functions.https.onCall(async (data, context) => {
+exports.cancelProductVideo = runtime.https.onCall(async (data, context) => {
   const {shopId, productId} = ids(data);
   const token = String(data?.token || '');
   const shopRef = db.collection('shops').doc(shopId);
@@ -165,13 +188,13 @@ exports.cancelProductVideo = functions.https.onCall(async (data, context) => {
       tx.update(shopRef, {videoUsed: Math.max(0, Number(s.data().videoUsed || 0) - 1)});
     }
     tx.update(productRef, {
-      videoPendingToken: admin.firestore.FieldValue.delete(),
+      videoPendingR2: admin.firestore.FieldValue.delete(),videoPendingToken: admin.firestore.FieldValue.delete(),
       videoPendingAt: admin.firestore.FieldValue.delete(),
       videoPendingWasNew: admin.firestore.FieldValue.delete(),
     });
-    return true;
+    return {r2:prod.videoPendingR2};
   });
-  if (removed && /^[a-f0-9-]{36}$/.test(token)) await deleteQuietly(pathFor(shopId, productId, token));
+  if (removed && /^[a-f0-9-]{36}$/.test(token)) await deleteQuietly(pendingPath(shopId,productId,token,removed.r2));
   return {success: true};
 });
 
@@ -190,26 +213,26 @@ async function clearVideo(shopId, productId, ctx) {
       videoUrl: admin.firestore.FieldValue.delete(),
       videoStoragePath: admin.firestore.FieldValue.delete(),
       videoDuration: admin.firestore.FieldValue.delete(),
-      videoPendingToken: admin.firestore.FieldValue.delete(),
+      videoPendingR2: admin.firestore.FieldValue.delete(),videoPendingToken: admin.firestore.FieldValue.delete(),
       videoPendingAt: admin.firestore.FieldValue.delete(),
       videoPendingWasNew: admin.firestore.FieldValue.delete(),
       updatedAt: admin.firestore.Timestamp.now(),
     });
     return [prod.videoStoragePath || '', prod.videoPendingToken ?
-      pathFor(shopId, productId, prod.videoPendingToken) : ''];
+      pendingPath(shopId,productId,prod.videoPendingToken,prod.videoPendingR2) : ''];
   });
   await Promise.all(paths.filter(Boolean).map(deleteQuietly));
   return {success: true};
 }
 
-exports.removeProductVideo = functions.https.onCall(async (data, context) => {
+exports.removeProductVideo = runtime.https.onCall(async (data, context) => {
   const {shopId, productId} = ids(data);
   return clearVideo(shopId, productId, context);
 });
 
 // Existing screens soft-delete via a client Firestore write; release the slot
 // even in that workflow, without rewriting the app's product deletion logic.
-exports.cleanupVideoForDeletedProduct = functions.firestore.document('products/{productId}')
+exports.cleanupVideoForDeletedProduct = runtime.firestore.document('products/{productId}')
   .onUpdate(async (change, context) => {
     const old = change.before.data();
     const now = change.after.data();
@@ -220,7 +243,7 @@ exports.cleanupVideoForDeletedProduct = functions.firestore.document('products/{
   });
 
 // Recover slots after app termination, failed uploads or abandoned recordings.
-exports.expireProductVideoReservations = functions.pubsub.schedule('every 60 minutes')
+exports.expireProductVideoReservations = runtime.pubsub.schedule('every 60 minutes')
   .onRun(async () => {
     const cutoff = admin.firestore.Timestamp.fromMillis(Date.now() - RESERVATION_MS);
     const pending = await db.collection('products').where('videoPendingAt', '<', cutoff).limit(150).get();
@@ -236,13 +259,13 @@ exports.expireProductVideoReservations = functions.pubsub.schedule('every 60 min
           tx.update(ref, {videoUsed: Math.max(0, Number(shop.data().videoUsed || 0) - 1)});
         }
         tx.update(doc.ref, {
-          videoPendingToken: admin.firestore.FieldValue.delete(),
+          videoPendingR2: admin.firestore.FieldValue.delete(),videoPendingToken: admin.firestore.FieldValue.delete(),
           videoPendingAt: admin.firestore.FieldValue.delete(),
           videoPendingWasNew: admin.firestore.FieldValue.delete(),
         });
         return true;
       });
-      if (wasCancelled) await deleteQuietly(pathFor(p.shopId, doc.id, token));
+      if (wasCancelled) await deleteQuietly(pendingPath(p.shopId,doc.id,token,p.videoPendingR2));
     }
     return null;
   });

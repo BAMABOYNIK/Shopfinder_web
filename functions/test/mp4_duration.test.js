@@ -31,3 +31,37 @@ test('missing/invalid headers fail closed', () => {
   assert.ok(Number.isNaN(mp4DurationSeconds(Buffer.from('fake'))));
   assert.ok(Number.isNaN(mp4DurationSeconds(atom('moov', Buffer.alloc(0)))));
 });
+
+const {readMovieDuration} = require('../mp4_duration');
+test('large tail-moov movie uses two small reads', async () => {
+  const clip = Buffer.concat([atom('mdat', Buffer.alloc(10 * 1024 * 1024)), movie(20)]);
+  let transferred = 0;
+  const seconds = await readMovieDuration(clip.length, async (start, end) => {
+    transferred += end - start + 1;
+    return clip.subarray(start, end + 1);
+  });
+  assert.equal(seconds, 20);
+  assert.equal(transferred, 16384 + movie(20).length);
+});
+
+test('version 1, extended sizes and truncated responses', async () => {
+  const header = Buffer.alloc(32);
+  header[0] = 1;
+  header.writeUInt32BE(1000, 20);
+  header.writeBigUInt64BE(21000n, 24);
+  const clip = atom('moov', Buffer.concat([Buffer.alloc(8), atom('mvhd', header)]));
+  clip.writeUInt32BE(1, 0);
+  clip.writeBigUInt64BE(BigInt(clip.length), 8);
+  assert.equal(await readMovieDuration(clip.length, async () => clip), 21);
+  assert.ok(Number.isNaN(await readMovieDuration(clip.length, async () => clip.subarray(1))));
+});
+test('sparse boxes cannot drive unlimited range requests', async () => {
+  const box = atom('free', Buffer.alloc(16376));
+  let reads = 0;
+  const seconds = await readMovieDuration(box.length * 100, async () => {
+    reads++;
+    return box;
+  });
+  assert.ok(Number.isNaN(seconds));
+  assert.equal(reads, 12);
+});

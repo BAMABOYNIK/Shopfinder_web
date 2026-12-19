@@ -119,6 +119,8 @@ class PushNotificationService {
     final collection = FirebaseFirestore.instance.collection('users').doc(uid).collection('fcmTokens');
     final existing = await collection.where('token', isEqualTo: token).limit(1).get();
     if (existing.docs.isNotEmpty) {
+      final last=existing.docs.first.data()['updatedAt'];
+      if(last is Timestamp && DateTime.now().difference(last.toDate()).inHours<24)return;
       await existing.docs.first.reference.set({
         'platform': 'mobile',
         'updatedAt': FieldValue.serverTimestamp(),
@@ -146,7 +148,7 @@ class PushNotificationService {
   Future<void> showMessage(RemoteMessage message, {bool background = false}) async {
     final notification = message.notification;
     final data = {...message.data};
-    data['title'] = notification?.title ?? data['title'] ?? AppBranding.name;
+    data['title'] = notification?.title ?? data['title'] ?? '${AppBranding.name}';
     data['body'] = notification?.body ?? data['body'] ?? 'You have a new notification.';
     final buttons = notificationButtons(data);
     final categoryId = 'campaign_${data['notificationId'] ?? message.messageId}';

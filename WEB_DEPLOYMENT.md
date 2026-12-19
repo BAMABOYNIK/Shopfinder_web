@@ -1,3 +1,5 @@
+> For the shared MonoMart backend and current web rollout, follow [START_HERE.md](START_HERE.md) first.
+
 # ShopFinders Web / iPhone PWA deployment
 
 This project is prepared as a mobile-first Flutter Web/PWA build. It keeps the

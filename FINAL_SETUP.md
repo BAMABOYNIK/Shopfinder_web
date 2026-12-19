@@ -1,3 +1,5 @@
+> For the shared MonoMart backend and current web rollout, follow [START_HERE.md](START_HERE.md) first.
+
 # Final setup
 
 This project copy includes the security/integration cleanup for Firebase Auth, Firestore allowlist rules, product analytics protection, referral/profile server APIs, wallet server-only writes, and shop verification protection.

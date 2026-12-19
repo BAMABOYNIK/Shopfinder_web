@@ -82,10 +82,26 @@ exports.createShopProduct = functions.https.onCall(async (data, context) => {
     if (existing.exists) reject("already-exists", "This product already exists.");
 
     // Count current products in the transaction, not an untrusted client count.
-    const productDocs = await transaction.get(
-        db.collection("products").where("shopId", "==", product.shopId));
-    const used = productDocs.docs.filter((doc) => isListedProduct(doc.data())).length;
     const quota = getEffectiveProductQuota(shopDoc.data());
+    const listings = db.collection("products").where("shopId", "==", product.shopId)
+        .orderBy(admin.firestore.FieldPath.documentId()).select("is_deleted", "isDeleted");
+    const shop=shopDoc.data();
+    const revision=Number(shop.productQuotaRevision||0);
+    let used=shop.productUsage;
+    // Soft deletion only lowers actual usage. Recount before denying a slot.
+    const recount=!Number.isSafeInteger(used)||used<0||used>=quota.limit||shop.productUsageRevision!==revision;
+    if(recount){
+    used=0;
+    let cursor;
+    while (used < quota.limit) {
+      const size = Math.min(200, quota.limit - used);
+      const query = cursor ? listings.startAfter(cursor) : listings;
+      const page = await transaction.get(query.limit(size));
+      used += page.docs.filter((doc) => isListedProduct(doc.data())).length;
+      if (page.size < size) break;
+      cursor = page.docs[page.size - 1];
+    }
+    }
     if (used >= quota.limit) {
       reject("resource-exhausted", quota.hasPaidPlan ?
         `Your plan allows ${quota.limit} products. Recharge to add more.` :
@@ -96,8 +112,9 @@ exports.createShopProduct = functions.https.onCall(async (data, context) => {
     // A common write target makes simultaneous requests for the final slot
     // serialize even when the products query initially returns the same count.
     transaction.update(shopRef, {
+      productUsage:used+1,productUsageRevision:revision+1,
       productQuotaRevision: admin.firestore.FieldValue.increment(1),
     });
-    return {productId: product.productId, used: used + 1, limit: quota.limit};
+    return {productId: product.productId, used: used + 1, usageIsUpperBound:!recount,limit: quota.limit};
   });
 });

@@ -36,6 +36,7 @@ class ShopFollowerNotificationSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text('Notify followers', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Obx(()=>c.followers.value==null?const SizedBox.shrink():Text('${c.followers.value} followers · updated every 15 minutes on demand')),
             const SizedBox(height: 6),
             Obx(() => Text(
               c.isLoadingAllowance.value

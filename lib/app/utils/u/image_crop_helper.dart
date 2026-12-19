@@ -7,7 +7,9 @@ class ImageCropHelper {
     final cropped = await ImageCropper().cropImage(
       sourcePath: image.path,
       compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 90,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      compressQuality: 82,
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Product Image',
@@ -39,7 +41,9 @@ class ImageCropHelper {
       sourcePath: image.path,
       aspectRatio: const CropAspectRatio(ratioX: 16, ratioY: 9),
       compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 90,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      compressQuality: 82,
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Banner',

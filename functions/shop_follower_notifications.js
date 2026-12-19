@@ -15,12 +15,6 @@ function asInt(value) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function chunks(values, size) {
-  const output = [];
-  for (let i = 0; i < values.length; i += size) output.push(values.slice(i, i + size));
-  return output;
-}
-
 exports.sendShopFollowerNotification = functions.https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "Login required.");
@@ -30,7 +24,7 @@ exports.sendShopFollowerNotification = functions.https.onCall(async (data, conte
   const title = String(data.title || "").trim();
   const message = String(data.message || "").trim();
   const type = String(data.type || "shop_update").trim();
-  if (!shopId || !title || !message) {
+  if (!shopId || shopId.includes("/") || shopId.length>128 || !title || !message) {
     throw new functions.https.HttpsError("invalid-argument", "shopId, title and message are required.");
   }
   if (title.length > 60 || message.length > 250) {
@@ -42,9 +36,15 @@ exports.sendShopFollowerNotification = functions.https.onCall(async (data, conte
 
   const shopRef = db.collection("shops").doc(shopId);
   const campaignRef = shopRef.collection("notificationCampaigns").doc();
-  let reserved = {limit: 0, used: 0, shopName: "Shop"};
+  const useTopic=process.env.SHOP_TOPIC_SEND==="true";
+  const service=useTopic?require('./broadcast'):null;
+  const topic=useTopic?service.shopTopic(shopId):null;
+  const content={title,message,type,shopId,source:"shop",route:"shop_details"};
+  const followers = useTopic?null:shopRef.collection("followers")
+      .where("notificationsEnabled", "==", true)
+      .orderBy(admin.firestore.FieldPath.documentId()).select();
 
-  await db.runTransaction(async (tx) => {
+  const reserved = await db.runTransaction(async (tx) => {
     const shopDoc = await tx.get(shopRef);
     if (!shopDoc.exists) throw new functions.https.HttpsError("not-found", "Shop not found.");
     const shop = shopDoc.data();
@@ -68,7 +68,7 @@ exports.sendShopFollowerNotification = functions.https.onCall(async (data, conte
       throw new functions.https.HttpsError("resource-exhausted", "Package follower-notification limit reached.");
     }
 
-    reserved = {limit, used: used + 1, shopName: String(shop.shopName || "Shop")};
+    if(useTopic) service.feed(tx,db,admin,campaignRef,topic,{...content,shopName:String(shop.shopName||'Shop')});
     tx.update(shopRef, {notificationUsage: used + 1, updatedAt: admin.firestore.FieldValue.serverTimestamp()});
     tx.set(campaignRef, {
       campaignId: campaignRef.id,
@@ -77,67 +77,50 @@ exports.sendShopFollowerNotification = functions.https.onCall(async (data, conte
       type,
       title,
       message,
-      status: "sending",
+      status: useTopic?"published":"sending",delivery:useTopic?"topic":"individual",
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
+    return {limit, used: used + 1, shopName: String(shop.shopName || "Shop")};
   });
 
-  const followers = await shopRef.collection("followers")
-      .where("notificationsEnabled", "==", true).get();
-  const userIds = followers.docs.map((doc) => doc.id);
-
-  // In-app notification creation. Keep each batch below Firestore's 500-write limit.
-  for (const userChunk of chunks(userIds, 400)) {
-    const batch = db.batch();
-    for (const uid of userChunk) {
-      const notificationRef = db.collection("users").doc(uid).collection("notifications").doc(campaignRef.id);
-      batch.set(notificationRef, {
-        type,
-        title,
-        message,
-        shopId,
-        shopName: reserved.shopName,
-        campaignId: campaignRef.id,
-        isRead: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      }, {merge: true});
+  if(useTopic){
+    const result=await service.send(admin,campaignRef,topic,content);
+    return {...result,limit:reserved.limit,used:reserved.used,remaining:reserved.limit-reserved.used};
+  }
+  // The notification onCreate trigger owns push delivery and device lookup.
+  // Keep just one page in memory while delivering the full audience.
+  let count = 0;
+  let cursor;
+  try {
+    for (;;) {
+      const page = await (cursor ? followers.startAfter(cursor) : followers).limit(400).get();
+      for (let i = 0; i < page.size; i += 400) {
+        const docs = page.docs.slice(i, i + 400);
+        const batch = db.batch();
+        for (const doc of docs) {
+          const ref = db.collection("users").doc(doc.id)
+              .collection("notifications").doc(campaignRef.id);
+          batch.set(ref, {
+            type, title, message, shopId, shopName: reserved.shopName,
+            campaignId: campaignRef.id, isRead: false,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+        await batch.commit();
+        count += docs.length;
+      }
+      if (page.size < 400) break;
+      cursor = page.docs[page.size - 1];
     }
-    await batch.commit();
+  } catch (error) {
+    await campaignRef.set({status: "failed", recipientCount: count}, {merge: true});
+    throw error;
   }
-
-  // Read registered device tokens and send in FCM-safe chunks of 500.
-  const tokenEntries = [];
-  for (const userChunk of chunks(userIds, 50)) {
-    const tokenSnaps = await Promise.all(userChunk.map((uid) =>
-      db.collection("users").doc(uid).collection("fcmTokens").get()));
-    tokenSnaps.forEach((snap, index) => {
-      const uid = userChunk[index];
-      snap.docs.forEach((doc) => {
-        const token = doc.data().token;
-        if (token) tokenEntries.push({uid, token});
-      });
-    });
-  }
-
-  let pushSuccessCount = 0;
-  let pushFailureCount = 0;
-  for (const tokenChunk of chunks(tokenEntries, 500)) {
-    if (tokenChunk.length === 0) continue;
-    const response = await admin.messaging().sendEachForMulticast({
-      tokens: tokenChunk.map((item) => item.token),
-      notification: {title, body: message},
-      data: {type, shopId, campaignId: campaignRef.id, route: "shop_details"},
-    });
-    pushSuccessCount += response.successCount;
-    pushFailureCount += response.failureCount;
-  }
-
   await campaignRef.set({
     status: "sent",
     sentAt: admin.firestore.FieldValue.serverTimestamp(),
-    recipientCount: userIds.length, // Stored for future analytics; not shown in UI now.
-    pushSuccessCount,
-    pushFailureCount,
+    recipientCount: count,
+    pushDelivery: "notification-trigger",
   }, {merge: true});
 
   return {

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../models/category_model.dart';
@@ -330,6 +331,37 @@ class FirestoreService {
 
   /// Public catalogue for a shop; getProductsByShop remains unrestricted for
   /// the owner's inventory and other persisted/saved-data operations.
+  // Keep the full catalogue methods for the shop detail screen. A preview
+  // only needs the displayed products, in the same document-ID order.
+  Future<ProductPage> getDashboardPage(
+    String shopId, {
+    required int limit,
+    ProductPage? after,
+  }) async {
+    if (limit < 1) throw ArgumentError.value(limit, 'limit');
+    if (!await hasActiveCustomerRecharge(shopId)) {
+      return const ProductPage(products: [], lastDocument: null, hasMore: false);
+    }
+    final base = _db.collection('products').where('shopId', isEqualTo: shopId);
+    var cursor = after?.lastDocument;
+    final products = <ProductModel>[];
+    var more = true;
+    while (products.length < limit && more) {
+      final count = limit - products.length;
+      final query = cursor == null ? base : base.startAfterDocument(cursor);
+      final page = await query.limit(count).get();
+      more = page.docs.length == count;
+      if (page.docs.isEmpty) break;
+      cursor = page.docs.last;
+      for (final doc in page.docs) {
+        final data = doc.data();
+        if (data['is_deleted'] == true || data['isDeleted'] == true) continue;
+        products.add(ProductModel.fromMap({...data, 'productId': doc.id}));
+      }
+    }
+    return ProductPage(products: products, lastDocument: cursor, hasMore: more);
+  }
+
   Future<List<ProductModel>> getCustomerProductsByShop(String shopId) async {
     if (!await hasActiveCustomerRecharge(shopId)) return <ProductModel>[];
     final products = await getProductsByShop(shopId);
@@ -643,13 +675,13 @@ class FirestoreService {
 
   //shopkeeper dashboard functionality
 
-  Future<List<ShopModel>> getShopsByCategories(List<String> categoryIds) async {
+ /* Future<List<ShopModel>> getShopsByCategories(List<String> categoryIds) async {
     try {
       // Fetch all active shops (limit to reasonable number if you have thousands)
       final snapshot = await _db
           .collection("shops")
           .where("is_deleted", isEqualTo: false)
-          .get();
+          .get(const GetOptions(source: Source.server));
 
       final now = DateTime.now();
 
@@ -693,5 +725,74 @@ class FirestoreService {
       print("ERROR fetching shops: $e");
       return [];
     }
+  }*/
+  Future<List<ShopModel>> getShopsByCategories(
+      List<String> categoryIds,{double? latitude,double? longitude}
+      ) async {
+    var base = _db.collection('shops').where('is_deleted', isEqualTo: false);
+    if(latitude!=null&&longitude!=null){
+      // Conservative 50 km box in India. Exact distances are checked in the controller.
+      final dx=0.47/cos((latitude.abs()+0.47)*pi/180);
+      base=base.where('address.latitude',isGreaterThanOrEqualTo:latitude-0.47)
+        .where('address.latitude',isLessThanOrEqualTo:latitude+0.47)
+        .where('address.longitude',isGreaterThanOrEqualTo:longitude-dx)
+        .where('address.longitude',isLessThanOrEqualTo:longitude+dx);
+    }
+    // Preserve geographic ranking and the national fallback across all
+    // eligible shops. During index creation older deployments still work.
+    const indexed = bool.fromEnvironment('INDEXED_SHOP_EXPIRY', defaultValue: true);
+    final now = DateTime.now();
+    late final QuerySnapshot<Map<String, dynamic>> snapshot;
+    if (indexed) {
+      try {
+        snapshot = await base
+            .where('packageExpiryDate', isGreaterThan: Timestamp.fromDate(now))
+            .get();
+      } on FirebaseException catch (error) {
+        if (error.code != 'failed-precondition'||latitude!=null) rethrow;
+        snapshot = await base.get();
+      }
+    } else {
+      snapshot = await base.get();
+    }
+
+    if (snapshot.metadata.isFromCache && snapshot.docs.isEmpty) {
+      throw StateError('Shop list unavailable from server and cache');
+    }
+
+    final requestedIds = categoryIds.map((id) => id.trim()).toSet();
+    final visibleShops = <ShopModel>[];
+    var readableShops = 0;
+
+    for (final doc in snapshot.docs) {
+      try {
+        final shop = ShopModel.fromMap({
+          ...doc.data(),
+          'shopId': doc.id,
+        });
+
+        if (shop.hasActiveRechargeAt(now)) {
+          final matchesCategory = requestedIds.isEmpty ||
+              (shop.shopCategories?.any(
+                    (category) => requestedIds.contains(
+                  category['categoryId']?.toString().trim(),
+                ),
+              ) ??
+                  false);
+
+          if (matchesCategory) visibleShops.add(shop);
+        }
+
+        readableShops++;
+      } catch (error) {
+        print('Unable to read shop ${doc.id}: $error');
+      }
+    }
+
+    if (snapshot.docs.isNotEmpty && readableShops == 0) {
+      throw const FormatException('Could not read any returned shop records');
+    }
+
+    return visibleShops;
   }
 }

@@ -268,17 +268,10 @@ class CustomerDashboardScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseAuth.instance.currentUser == null
-                  ? const Stream.empty()
-                  : FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(FirebaseAuth.instance.currentUser!.uid)
-                  .collection('notifications')
-                  .where('isRead', isEqualTo: false)
-                  .snapshots(),
+            StreamBuilder<int>(
+              stream: dashboardUnread(FirebaseAuth.instance.currentUser?.uid),
               builder: (context, snapshot) {
-                final unread = snapshot.data?.docs.length ?? 0;
+                final unread = snapshot.data ?? 0;
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -532,8 +525,8 @@ class CustomerDashboardScreen extends StatelessWidget {
               iconUrl != null
                   ? ClipRRect(
                 borderRadius: BorderRadius.circular(15),
-                child: Image.network(
-                  iconUrl,
+                child: Image(
+                  image: CachedNetworkImageProvider(iconUrl),
                   fit: BoxFit.fill,
                   width: double.infinity,
                   height: double.infinity,
@@ -597,7 +590,8 @@ class CustomerDashboardScreen extends StatelessWidget {
           ],
         ),
       ),
-    );*/
+    );
+  }*/
   Widget _buildCategoryChip({
     required String name,
     String? iconUrl,
@@ -642,8 +636,8 @@ class CustomerDashboardScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(15),
                 child: hasValidImageUrl
                 // Show custom Firebase image
-                    ? Image.network(
-                  iconUrl,
+                    ? Image(
+                  image: CachedNetworkImageProvider(iconUrl),
                   fit: BoxFit.fill,
                   width: double.infinity,
                   height: double.infinity,
@@ -1980,4 +1974,16 @@ class _FetchingShopsIndicator extends StatelessWidget {
       );
     });
   }
+}
+
+Stream<int> dashboardUnread(String? uid) {
+  if(uid==null)return Stream.value(0);
+  final user=FirebaseFirestore.instance.collection('users').doc(uid);
+  Stream<int> legacy()=>user.collection('notifications').where('isRead',isEqualTo:false).limit(100).snapshots().map((s)=>s.size);
+  if(!const bool.fromEnvironment('UNREAD_COUNTER'))return legacy();
+  return user.collection('stats').doc('summary').snapshots().asyncMap((doc)async{
+    final count=doc.data()?['unreadCount'];
+    if(count is int)return count;
+    return (await user.collection('notifications').where('isRead',isEqualTo:false).count().get()).count??0;
+  });
 }
