@@ -21300,83 +21300,7 @@ class ShopDashboardScreen extends StatelessWidget {
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       items: [
-        PopupMenuItem(
-          child: ListTile(
-            leading: Icon(Icons.copy),
-            title: Text("Copy Item"),
-            onTap: () async {
-              Navigator.of(context).pop(); // Close the context menu first
-
-              final String productName = product.productName ?? 'this product';
-
-              final bool? confirm = await Get.dialog<bool>(
-                AlertDialog(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  title: const Text(
-                    "Copy Product?",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  content: Text(
-                    "Create a duplicate of \"$productName\"?\n"
-                        "A new product with the same details will be added.",
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Get.back(result: false),
-                      child: const Text(
-                        "Cancel",
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Get.back(result: true),
-                      child: const Text(
-                        "Copy",
-                        style: TextStyle(
-                          color: Colors.blue,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-
-              // If user cancelled, stop here
-              if (confirm != true) return;
-
-              try {
-                // Copy the product using your reusable FirestoreService method
-                final ProductModel copiedProduct = await controller
-                    .firestoreService
-                    .copyProduct(product);
-
-                // Add the new copied product to the local list
-                controller.recentProducts.add(copiedProduct);
-                controller.recentProducts.refresh();
-
-                Get.snackbar(
-                  "Success",
-                  "\"$productName\" has been duplicated",
-                  backgroundColor: AppColors.success,
-                  colorText: Colors.white,
-                  snackPosition: SnackPosition.BOTTOM,
-                  duration: const Duration(seconds: 3),
-                );
-              } catch (e) {
-                Get.snackbar(
-                  "Error",
-                  "Failed to copy product",
-                  backgroundColor: AppColors.error,
-                  colorText: Colors.white,
-                );
-              }
-            },
-          ),
-        ),
+        ///Add to collection
         PopupMenuItem(
           child: ListTile(
             leading: const Icon(
@@ -21393,159 +21317,9 @@ class ShopDashboardScreen extends StatelessWidget {
             },
           ),
         ),
-        PopupMenuItem(
-          child: ListTile(
-            leading: Icon(Icons.star_border),
-            title: Text(
-              product.isSpecialItem == true
-                  ? "Remove from Special"
-                  : "Mark as Special",
-            ),
-            onTap: () async {
-              Navigator.of(context).pop(); // Close the context menu first
-
-              final bool currentSpecial = product.isSpecialItem ?? false;
-              final String actionText =
-              currentSpecial ? "Remove from Special" : "Mark as Special";
-              final String confirmButtonText =
-              currentSpecial ? "Remove" : "Mark Special";
-
-              final bool? confirm = await Get.dialog<bool>(
-                AlertDialog(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  title: Text(
-                    "$actionText?",
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  content: Text(
-                    currentSpecial
-                        ? "Remove \"${product.productName ?? 'this product'}\" from special items?"
-                        : "Mark \"${product.productName ?? 'this product'}\" as a special item?\n"
-                        "It will be highlighted in the Special Products section.",
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Get.back(result: false),
-                      child: const Text(
-                        "Cancel",
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Get.back(result: true),
-                      child: Text(
-                        confirmButtonText,
-                        style: TextStyle(
-                          color:
-                          currentSpecial
-                              ? Colors.orange.shade700
-                              : Colors.amber.shade700,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-
-              // If user cancelled, do nothing
-              if (confirm != true) return;
-
-              try {
-                // Toggle in Firestore
-                await controller.firestoreService.toggleProductSpecial(
-                  productId,
-                  currentSpecial,
-                );
-
-                // Update local product using copyWith
-                final int index = controller.recentProducts.indexWhere(
-                      (p) => p.productId == productId,
-                );
-                if (index != -1) {
-                  controller.recentProducts[index] = controller
-                      .recentProducts[index]
-                      .copyWith(isSpecialItem: !currentSpecial);
-                  controller.recentProducts.refresh();
-                }
-
-                Get.snackbar(
-                  "Success",
-                  currentSpecial
-                      ? "Removed from Special items"
-                      : "Marked as Special item",
-                  backgroundColor: AppColors.success,
-                  colorText: Colors.white,
-                  snackPosition: SnackPosition.BOTTOM,
-                );
-              } catch (e) {
-                Get.snackbar(
-                  "Error",
-                  "Failed to update special status",
-                  backgroundColor: AppColors.error,
-                  colorText: Colors.white,
-                );
-              }
-            },
-          ),
-        ),
-        PopupMenuItem(
-          child: ListTile(
-            leading: Icon(Icons.delete_outline, color: Colors.red),
-            title: Text("Delete", style: TextStyle(color: Colors.red)),
-            onTap: () async {
-              Navigator.of(context).pop();
-              final confirm = await Get.dialog<bool>(
-                AlertDialog(
-                  title: Text("Delete Products?"),
-                  content: Text(
-                    "Permanently delete \"${product.productName ?? 'this product'}\"?\n"
-                        "This action cannot be undone.",
-                    style: TextStyle(color: Colors.red.shade700),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Get.back(result: false),
-                      child: Text("Cancel"),
-                    ),
-                    TextButton(
-                      onPressed: () => Get.back(result: true),
-                      child: Text(
-                        "Delete",
-                        style: TextStyle(color: Colors.red),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                await controller.firestoreService.softDeleteProduct(productId);
-                controller.recentProducts.removeWhere(
-                      (p) => p.productId == productId,
-                );
-                Get.snackbar("Deleted", "Product removed");
-              }
-            },
-          ),
-        ),
-        PopupMenuItem(
-          child: ListTile(
-            leading: Icon(Icons.check_circle_outline),
-            title: Text("Select Multiple"),
-            onTap: () {
-              Navigator.of(context).pop();
-              controller.isSelectionMode.value = true;
-              controller.toggleSelection(productId);
-            },
-          ),
-        ),
-
         ///  Category implementation
         PopupMenuItem(
-          padding: EdgeInsets.zero,
+          // padding: EdgeInsets.zero,
           child: Builder(
             builder: (context) {
               final controller2 = Get.put(ShopProductController());
@@ -21653,6 +21427,240 @@ class ShopDashboardScreen extends StatelessWidget {
             },
           ),
         ),
+        ///Select multiple
+        PopupMenuItem(
+          child: ListTile(
+            leading: Icon(Icons.check_circle_outline),
+            title: Text("Select Multiple"),
+            onTap: () {
+              Navigator.of(context).pop();
+              controller.isSelectionMode.value = true;
+              controller.toggleSelection(productId);
+            },
+          ),
+        ),
+        ///Copy item
+        PopupMenuItem(
+          child: ListTile(
+            leading: Icon(Icons.copy),
+            title: Text("Copy Item"),
+            onTap: () async {
+              Navigator.of(context).pop(); // Close the context menu first
+
+              final String productName = product.productName ?? 'this product';
+
+              final bool? confirm = await Get.dialog<bool>(
+                AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  title: const Text(
+                    "Copy Product?",
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  content: Text(
+                    "Create a duplicate of \"$productName\"?\n"
+                        "A new product with the same details will be added.",
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Get.back(result: false),
+                      child: const Text(
+                        "Cancel",
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Get.back(result: true),
+                      child: const Text(
+                        "Copy",
+                        style: TextStyle(
+                          color: Colors.blue,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              // If user cancelled, stop here
+              if (confirm != true) return;
+
+              try {
+                // Copy the product using your reusable FirestoreService method
+                final ProductModel copiedProduct = await controller
+                    .firestoreService
+                    .copyProduct(product);
+
+                // Add the new copied product to the local list
+                controller.recentProducts.add(copiedProduct);
+                controller.recentProducts.refresh();
+
+                Get.snackbar(
+                  "Success",
+                  "\"$productName\" has been duplicated",
+                  backgroundColor: AppColors.success,
+                  colorText: Colors.white,
+                  snackPosition: SnackPosition.BOTTOM,
+                  duration: const Duration(seconds: 3),
+                );
+              } catch (e) {
+                Get.snackbar(
+                  "Error",
+                  "Failed to copy product",
+                  backgroundColor: AppColors.error,
+                  colorText: Colors.white,
+                );
+              }
+            },
+          ),
+        ),
+        ///Delet
+        PopupMenuItem(
+          child: ListTile(
+            leading: Icon(Icons.delete_outline, color: Colors.red),
+            title: Text("Delete", style: TextStyle(color: Colors.red)),
+            onTap: () async {
+              Navigator.of(context).pop();
+              final confirm = await Get.dialog<bool>(
+                AlertDialog(
+                  title: Text("Delete Products?"),
+                  content: Text(
+                    "Permanently delete \"${product.productName ?? 'this product'}\"?\n"
+                        "This action cannot be undone.",
+                    style: TextStyle(color: Colors.red.shade700),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Get.back(result: false),
+                      child: Text("Cancel"),
+                    ),
+                    TextButton(
+                      onPressed: () => Get.back(result: true),
+                      child: Text(
+                        "Delete",
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                await controller.firestoreService.softDeleteProduct(productId);
+                controller.recentProducts.removeWhere(
+                      (p) => p.productId == productId,
+                );
+                Get.snackbar("Deleted", "Product removed");
+              }
+            },
+          ),
+        ),
+        ///MArk as special
+       /* PopupMenuItem(
+          child: ListTile(
+            leading: Icon(Icons.star_border),
+            title: Text(
+              product.isSpecialItem == true
+                  ? "Remove from Special"
+                  : "Mark as Special",
+            ),
+            onTap: () async {
+              Navigator.of(context).pop(); // Close the context menu first
+
+              final bool currentSpecial = product.isSpecialItem ?? false;
+              final String actionText =
+              currentSpecial ? "Remove from Special" : "Mark as Special";
+              final String confirmButtonText =
+              currentSpecial ? "Remove" : "Mark Special";
+
+              final bool? confirm = await Get.dialog<bool>(
+                AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  title: Text(
+                    "$actionText?",
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  content: Text(
+                    currentSpecial
+                        ? "Remove \"${product.productName ?? 'this product'}\" from special items?"
+                        : "Mark \"${product.productName ?? 'this product'}\" as a special item?\n"
+                        "It will be highlighted in the Special Products section.",
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Get.back(result: false),
+                      child: const Text(
+                        "Cancel",
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Get.back(result: true),
+                      child: Text(
+                        confirmButtonText,
+                        style: TextStyle(
+                          color:
+                          currentSpecial
+                              ? Colors.orange.shade700
+                              : Colors.amber.shade700,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              // If user cancelled, do nothing
+              if (confirm != true) return;
+
+              try {
+                // Toggle in Firestore
+                await controller.firestoreService.toggleProductSpecial(
+                  productId,
+                  currentSpecial,
+                );
+
+                // Update local product using copyWith
+                final int index = controller.recentProducts.indexWhere(
+                      (p) => p.productId == productId,
+                );
+                if (index != -1) {
+                  controller.recentProducts[index] = controller
+                      .recentProducts[index]
+                      .copyWith(isSpecialItem: !currentSpecial);
+                  controller.recentProducts.refresh();
+                }
+
+                Get.snackbar(
+                  "Success",
+                  currentSpecial
+                      ? "Removed from Special items"
+                      : "Marked as Special item",
+                  backgroundColor: AppColors.success,
+                  colorText: Colors.white,
+                  snackPosition: SnackPosition.BOTTOM,
+                );
+              } catch (e) {
+                Get.snackbar(
+                  "Error",
+                  "Failed to update special status",
+                  backgroundColor: AppColors.error,
+                  colorText: Colors.white,
+                );
+              }
+            },
+          ),
+        ),*/
+
+
+
+
       ],
     );
   }
