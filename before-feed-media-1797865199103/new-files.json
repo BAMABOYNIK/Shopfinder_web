@@ -1,0 +1,4 @@
+[
+  "lib/app/modules/customer/customer_dashboard/lazy_shop_feed.dart",
+  "test/lazy_shop_feed_test.dart"
+]

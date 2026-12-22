@@ -1,3 +1,4 @@
+import 'dashboard_feed.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -12,7 +13,7 @@ import '../../../data/models/shop_model.dart';
 import '../../../data/services/firebase_auth_service.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/product_quota_service.dart';
-import '../widgets/product_limit_dialog.dart';
+
 import '../../../data/services/hive_service.dart';
 import '../../../data/services/shop_collection_service.dart';
 import '../../../data/services/shop_global.dart';
@@ -21,7 +22,37 @@ import '../../../routes/app_routes.dart';
 import '../../../utils/app_colors.dart';
 
 class ShopDashboardController extends GetxController {
-  StreamSubscription<DocumentSnapshot>? _shopSub;
+  int _catalogueVersion = 0;
+  Map<String,dynamic> shopFields = const {};
+  late final _feed = DashboardFeed<Map<String,dynamic>>(
+    subscribe: (id) => FirebaseFirestore.instance.collection('shops').doc(id)
+        .snapshots().map((doc) => doc.data()),
+    apply: (data) {
+      shopFields = data ?? const {};
+      if (data == null) {
+        _catalogueVersion++;
+        shop.value = null;
+        recentProducts.clear();
+        banners.clear();
+        totalProducts.value = activeProducts.value = outOfStock.value = 0;
+        isLoading.value = false;
+        return;
+      }
+      final model = ShopModel.fromMap(data);
+      ShopGlobal.instance.setShop(model);
+      shop.value = model;
+      isShopOpen.value = model.isOpen ?? false;
+      totalCategories.value = model.shopCategories?.length ?? 0;
+      _assignBanners(model.banners ?? const []);
+    },
+    products: _readCatalogue,
+    failed: (error) {
+      isLoading.value = false;
+      debugPrint('Dashboard data error: $error');
+      Get.snackbar('Error', 'Unable to refresh dashboard',
+          backgroundColor: AppColors.error, colorText: Colors.white);
+    },
+  );
   StreamSubscription<List<ShopCollectionModel>>? _collectionSub;
 
   final shop = Rxn<ShopModel>();
@@ -353,13 +384,13 @@ class ShopDashboardController extends GetxController {
     checkAndRedirectIfNoShop();
     listenToShop();
     watchCollections();
-    loadShopAndData();
     _maybeShowActivationGuide();
   }
 
   @override
   void onClose() {
-    _shopSub?.cancel();
+    _catalogueVersion++;
+    _feed.dispose();
     _collectionSub?.cancel();
     searchController.dispose();
     super.onClose();
@@ -372,35 +403,9 @@ class ShopDashboardController extends GetxController {
     }
   }
 
-  Future<void> listenToShop() async {
-    final shopId = UserGlobal.instance.shopId;
-    if (shopId == null || shopId.isEmpty) return;
-
-    await _shopSub?.cancel();
-    _shopSub = FirebaseFirestore.instance
-        .collection('shops')
-        .doc(shopId)
-        .snapshots()
-        .listen(
-          (doc) {
-        if (!doc.exists || doc.data() == null) return;
-
-        final shopModel = ShopModel.fromMap(doc.data()!);
-        shop.value = shopModel;
-        ShopGlobal.instance.setShop(shopModel);
-        isShopOpen.value = shopModel.isOpen ?? false;
-        totalCategories.value = shopModel.shopCategories?.length ?? 0;
-        _assignBanners(shopModel.banners ?? const []);
-      },
-      onError: (_) {
-        Get.snackbar(
-          'Error',
-          'Could not listen for shop updates',
-          backgroundColor: AppColors.error,
-          colorText: Colors.white,
-        );
-      },
-    );
+  void listenToShop() {
+    final id = UserGlobal.instance.shopId;
+    if (id != null && id.isNotEmpty) _feed.watch(id);
   }
 
   void watchCollections() {
@@ -565,39 +570,7 @@ class ShopDashboardController extends GetxController {
     }
   }
 
-  Future<void> loadShopAndData() async {
-    final shopId = UserGlobal.instance.shopId;
-    if (shopId == null || shopId.isEmpty) return;
-
-    try {
-      isLoading.value = true;
-
-      final shopDoc = await FirebaseFirestore.instance
-          .collection('shops')
-          .doc(shopId)
-          .get();
-
-      if (!shopDoc.exists || shopDoc.data() == null) return;
-
-      final shopModel = ShopModel.fromMap(shopDoc.data()!);
-      ShopGlobal.instance.setShop(shopModel);
-      shop.value = shopModel;
-      isShopOpen.value = shopModel.isOpen ?? false;
-      totalCategories.value = shopModel.shopCategories?.length ?? 0;
-      _assignBanners(shopModel.banners ?? const []);
-
-      await loadProducts();
-    } catch (_) {
-      Get.snackbar(
-        'Error',
-        'Failed to load shop data',
-        backgroundColor: AppColors.error,
-        colorText: Colors.white,
-      );
-    } finally {
-      isLoading.value = false;
-    }
-  }
+  Future<void> loadShopAndData() => loadProducts();
 
   void _assignBanners(List<dynamic> values) {
     banners.assignAll(
@@ -608,9 +581,12 @@ class ShopDashboardController extends GetxController {
   }
 
   Future<void> loadProducts() async {
-    final shopId = UserGlobal.instance.shopId;
-    if (shopId == null || shopId.isEmpty) return;
+    final id = UserGlobal.instance.shopId;
+    if (id != null && id.isNotEmpty) await _feed.refresh(id);
+  }
 
+  Future<void> _readCatalogue(String shopId) async {
+    final version = ++_catalogueVersion;
     try {
       // Do not limit this query to 10. The new dashboard builds one horizontal
       // section per real category, so it needs the full shop catalogue.
@@ -620,6 +596,8 @@ class ShopDashboardController extends GetxController {
           .orderBy('createdAt', descending: true)
           .get();
 
+      if (version != _catalogueVersion || !_feed.active(shopId) ||
+          UserGlobal.instance.shopId != shopId) return;
       final listedDocs = snapshot.docs
           .where((doc) => ShopProductQuota.isListedProduct(doc.data()))
           .toList();
@@ -632,14 +610,37 @@ class ShopDashboardController extends GetxController {
         return doc.data()['generalAttributes']?['inStock'] == true;
       }).length;
       outOfStock.value = totalProducts.value - activeProducts.value;
-    } catch (error) {
-      debugPrint('Load products error: $error');
-      Get.snackbar(
-        'Error',
-        'Failed to load products',
-        backgroundColor: AppColors.error,
-        colorText: Colors.white,
-      );
+    } finally {
+      if (version == _catalogueVersion) isLoading.value = false;
+    }
+  }
+
+  Future<void> _refreshMovedProduct(String id) async {
+    final ownerShop = UserGlobal.instance.shopId;
+    if (ownerShop == null || !_feed.active(ownerShop)) return;
+    // A catalogue request already in flight may predate this write.
+    await _feed.settled;
+    if (!_feed.active(ownerShop) || UserGlobal.instance.shopId != ownerShop) return;
+    final version = _catalogueVersion;
+    try {
+      final doc = await FirebaseFirestore.instance.collection('products').doc(id).get();
+      if (!_feed.active(ownerShop) || UserGlobal.instance.shopId != ownerShop ||
+          version != _catalogueVersion) return;
+      final data = doc.data();
+      final index = recentProducts.indexWhere((item) => item.productId == id);
+      if (index < 0 || data == null || data['shopId'] != ownerShop ||
+          !ShopProductQuota.isListedProduct(data)) {
+        await loadProducts();
+        return;
+      }
+      recentProducts[index] = ProductModel.fromMap(data);
+      activeProducts.value = recentProducts.where(
+          (item) => item.generalAttributes?['inStock'] == true).length;
+      outOfStock.value = recentProducts.length - activeProducts.value;
+    } catch (_) {
+      if (_feed.active(ownerShop) && UserGlobal.instance.shopId == ownerShop) {
+        await loadProducts();
+      }
     }
   }
 
@@ -690,34 +691,16 @@ class ShopDashboardController extends GetxController {
 
   Future<void> openAddProduct() async {
     final shopId = UserGlobal.instance.shopId;
-    if (shopId == null || shopId.isEmpty) return;
-
-    try {
-      // Refresh both values from the server; never rely on stale UI cache.
-      final shopDoc = await FirebaseFirestore.instance
-          .collection('shops').doc(shopId)
-          .get(const GetOptions(source: Source.server));
-      if (!shopDoc.exists || shopDoc.data() == null) {
-        throw StateError('Shop not found');
-      }
-      final quota = ShopProductQuota.fromShopData(shopDoc.data()!);
-      shop.value = ShopModel.fromMap(shopDoc.data()!);
-      final used=await quota.usageIfPossiblyFull(shopId,shopDoc.data());
-      if(used!=null)totalProducts.value=used;
-      if(used!=null && used>=quota.limit){
-        await showProductLimitDialog(shopId: shopId, used: used, quota: quota);
-        return;
-      }
-    } catch (error) {
-      Get.snackbar('Unable to check product limit',
-          'Check your connection and try again.',
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: AppColors.error,
-          colorText: Colors.white);
+    if (shopId == null || shopId.isEmpty) {
+      Get.snackbar(
+        'Shop unavailable',
+        'Please sign in to your shopkeeper account and reopen your shop.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
       return;
     }
 
-    Get.toNamed(
+    await Get.toNamed(
       AppRoutes.addProduct,
       arguments: {
         if (selectedCollectionId.value.isNotEmpty)
@@ -746,7 +729,7 @@ class ShopDashboardController extends GetxController {
         'thirdCollectionId': _nullableCollectionId(thirdCollectionId),
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      await loadProducts();
+      await _refreshMovedProduct(product.productId);
       Get.snackbar(
         'Collection updated',
         collectionId == null || collectionId.isEmpty

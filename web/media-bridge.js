@@ -27,3 +27,8 @@ window.monomartResize = async (bytes,edge,quality) => {
     return new Uint8Array(await blob.arrayBuffer());
   }catch(_){return null;}finally{bitmap?.close();}
 };
+
+window.monomartFinalizeRecording = async bytes => {
+  const encoder = await import('./video-encoder.mjs');
+  return encoder.finalizeRecording(bytes);
+};

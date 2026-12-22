@@ -1,0 +1,6 @@
+[
+  "lib/app/widgets/shop_product_grid.dart",
+  "test/shop_product_grid_test.dart",
+  "lib/app/data/services/shop_catalogue.dart",
+  "test/shop_catalogue_test.dart"
+]

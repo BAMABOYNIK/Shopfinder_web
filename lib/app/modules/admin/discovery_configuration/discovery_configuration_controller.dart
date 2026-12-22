@@ -18,8 +18,15 @@ class DiscoveryConfigurationController extends GetxController {
         ? Get.find<DiscoveryConfigurationService>()
         : Get.put(DiscoveryConfigurationService(), permanent: true);
     service.init();
-    ever(service.configuration, _load);
+    _watch = ever(service.configuration, _load);
     _load(service.configuration.value);
+  }
+
+  Worker? _watch;
+  @override
+  void onClose(){
+    _watch?.dispose();
+    super.onClose();
   }
 
   void _load(DiscoveryConfiguration config) {

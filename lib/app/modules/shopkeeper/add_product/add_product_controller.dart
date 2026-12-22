@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import '../../../widgets/web_product_crop_dialog.dart';
+import '../../../widgets/product_video_recorder.dart';
 // lib/modules/shopkeeper/add_product/add_product_controller.dart
 import '../../../data/models/shop_category_request.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -84,16 +87,44 @@ class AddProductController extends GetxController {
       return;
     }
     try {
-      final picked = await picker.pickVideo(
-        source: source,
-        maxDuration: ProductVideoService.maxDuration,
-      );
+      // Camera implementations that support maxDuration stop at 20 seconds.
+      // Browser camera/file pickers may ignore the hint, so duration is also
+      // checked below and again immediately before product submission.
+      final picked = kIsWeb && source == ImageSource.camera
+          ? await recordProductVideo(Get.context ?? (throw StateError('Product form is no longer open.')))
+          : await picker.pickVideo(
+              source: source,
+              maxDuration: ProductVideoService.maxDuration,
+            );
       if (picked == null) return;
       await ProductVideoService.validateLocal(picked);
       selectedVideo.value = picked;
+      Get.snackbar('Video selected', 'Video accepted (20 seconds maximum).',
+          snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
-      Get.snackbar('Invalid video', e.toString(),
+      final message = e.toString().replaceFirst('Exception: ', '');
+      Get.snackbar(message.contains('Maximum allowed is 20 seconds')
+          ? 'Video is longer than 20 seconds'
+          : 'Video not accepted', message,
+          duration: const Duration(seconds: 6),
+          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: Colors.red.shade50);
+    }
+  }
+
+  Future<bool> _validateVideoBeforeSubmit() async {
+    final file = selectedVideo.value;
+    if (file == null) return true;
+    try {
+      await ProductVideoService.validateLocal(file);
+      return true;
+    } catch (e) {
+      Get.snackbar('Video not accepted',
+          e.toString().replaceFirst('Exception: ', ''),
+          duration: const Duration(seconds: 6),
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: Colors.red.shade50);
+      return false;
     }
   }
 
@@ -226,7 +257,8 @@ class AddProductController extends GetxController {
   void _populateFields() async {
     try {
       productName.text = originalProduct!.productName ?? '';
-      selectedCategory.value = ShopGlobal.instance.shopCategories!.firstWhere(
+      final categories = ShopGlobal.instance.shopCategories ?? const <Map<String, dynamic>>[];
+      selectedCategory.value = categories.firstWhereOrNull(
         (cat) => ShopCategoryRequest.matches(cat, originalProduct!.categoryId),
       );
 
@@ -247,7 +279,9 @@ class AddProductController extends GetxController {
       currentVideoUrl.value = originalProduct!.videoUrl ?? '';
 
       // Category specific
-      _loadCategoryFields(selectedCategory.value!['categoryId']);
+      final categoryId = selectedCategory.value?['categoryId'];
+      if (categoryId is! String || categoryId.isEmpty) return;
+      _loadCategoryFields(categoryId);
       final spec = originalProduct!.categorySpecificAttributes ?? <String, dynamic>{};
       for (var entry in spec.entries) {
         final key = entry.key;
@@ -586,25 +620,42 @@ class AddProductController extends GetxController {
   void toggleSpecialItem(bool? value) => isSpecialItem.value = value ?? false;
 
   // Image Pickers
+  Future<XFile?> _prepareProductImage(XFile picked) async {
+    if (!kIsWeb) return ImageCropHelper.cropProductImage(picked);
+    final context = Get.context;
+    if (context == null || !context.mounted) {
+      Get.snackbar('Image selection failed', 'Please reopen Add Product.');
+      return null;
+    }
+    return showWebProductCropDialog(context, picked);
+  }
+
   Future<void> pickMainImage() async {
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked != null) {
-      final cropped = await ImageCropHelper.cropProductImage(picked);
-      if (cropped != null) {
-        mainImage.value = cropped;
-      }
+    try {
+      final picked = await picker.pickImage(
+          source: ImageSource.gallery, imageQuality: 90);
+      if (picked == null) return;
+      final selected = await _prepareProductImage(picked);
+      if (selected != null) mainImage.value = selected;
+    } catch (e) {
+      Get.snackbar('Image selection failed', '$e');
     }
   }
 
   Future<void> pickGallery() async {
-    final picked = await picker.pickMultiImage();
-    if (picked.isNotEmpty) {
-      for (final image in picked.take(4)) {
-        final cropped = await ImageCropHelper.cropProductImage(image);
-        if (cropped != null) {
-          galleryImages.add(cropped);
-        }
+    try {
+      final remaining = (4 - galleryImages.length - currentGalleryUrls.length).clamp(0, 4).toInt();
+      if (remaining == 0) {
+        Get.snackbar('Gallery full', 'Maximum 4 gallery images allowed.');
+        return;
       }
+      final picked = await picker.pickMultiImage(imageQuality: 90);
+      for (final image in picked.take(remaining)) {
+        final selected = await _prepareProductImage(image);
+        if (selected != null) galleryImages.add(selected);
+      }
+    } catch (e) {
+      Get.snackbar('Gallery selection failed', '$e');
     }
   }
 
@@ -619,9 +670,11 @@ class AddProductController extends GetxController {
       Get.snackbar("Error", "Main image required");
       return;
     }
+    if (isLoading.value || videoBusy.value) return;
     isLoading.value = true;
 
     try {
+      if (!await _validateVideoBeforeSubmit() || isClosed) return;
       final String productId =
           await FirestoreService().generateUniqueProductId();
 
@@ -703,9 +756,11 @@ class AddProductController extends GetxController {
       return;
     }
 
+    if (isLoading.value || videoBusy.value) return;
     isLoading.value = true;
 
     try {
+      if (!await _validateVideoBeforeSubmit() || isClosed) return;
       if (isEditMode.value) {
         // UPDATE existing product
         String? newMainUrl = currentMainImageUrl.value;

@@ -1,6 +1,7 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 /*import 'package:auto_size_text/auto_size_text.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -432,7 +433,7 @@ class ProductCardCompact extends StatelessWidget {
 */
 
 import 'package:auto_size_text/auto_size_text.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

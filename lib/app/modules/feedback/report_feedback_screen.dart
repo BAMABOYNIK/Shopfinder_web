@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -560,7 +561,7 @@ class ReportFeedbackScreen extends GetView<ReportFeedbackController> {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.network(
+              child: StableNetworkImage(
                 data['attachmentUrl'].toString(),
                 width: double.infinity,
                 height: 120,

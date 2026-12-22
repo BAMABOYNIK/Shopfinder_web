@@ -1,3 +1,4 @@
+import 'wishlist_cache.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -21,10 +22,36 @@ class CustomerEngagementService {
     return _db.collection('users').doc(uid).collection(name);
   }
 
-  Stream<Set<String>> wishlistIds() {
-    final ref = _userCollection('wishlist');
-    if (ref == null) return Stream.value(<String>{});
-    return ref.snapshots().map((s) => s.docs.map((d) => d.id).toSet());
+  // Lazy singleton, shared by both card types for the application lifetime.
+  late final WishlistCache _hearts = _createHearts();
+
+  WishlistCache _createHearts() {
+    final cache = WishlistCache((uid, ids) async {
+      final rows = await _db.collection('users').doc(uid).collection('wishlist')
+          .where(FieldPath.documentId, whereIn: ids).get();
+      return rows.docs.map((doc) => doc.id).toSet();
+    });
+    cache.account(_uid);
+    FirebaseAuth.instance.authStateChanges().listen((_) => cache.account(_uid));
+    return cache;
+  }
+
+  Stream<Heart> heart(String id) {
+    _hearts.account(_uid);
+    return _hearts.watch(id.trim());
+  }
+
+  Stream<List<String>> savedProducts(String uid) {
+    _hearts.account(_uid);
+    return _db.collection('users').doc(uid).collection('wishlist')
+        .orderBy('addedAt', descending: true).limit(101).snapshots().map((snap) {
+      if (_uid != uid) return <String>[];
+      for (final change in snap.docChanges) {
+        if (change.type == DocumentChangeType.removed && snap.docs.length == 101) continue;
+        _hearts.remember(uid, change.doc.id, change.type != DocumentChangeType.removed);
+      }
+      return snap.docs.take(100).map((d) => d.id).toList();
+    });
   }
 
   Stream<Set<String>> savedShopIds() {
@@ -39,16 +66,16 @@ class CustomerEngagementService {
     return ref.snapshots().map((s) => s.docs.map((d) => d.id).toSet());
   }
 
+  Stream<bool> watchFollowingShop(String id) {
+    final ref = _userCollection('followedShops');
+    if (ref == null) return Stream.value(false);
+    return ref.doc(id).snapshots().map((doc) => doc.exists).distinct();
+  }
+
   Future<bool> isFollowingShop(String shopId) async {
     final ref = _userCollection('followedShops');
     if (ref == null) return false;
     return (await ref.doc(shopId).get()).exists;
-  }
-
-  Future<bool> isWishlisted(String productId) async {
-    final ref = _userCollection('wishlist');
-    if (ref == null) return false;
-    return (await ref.doc(productId).get()).exists;
   }
 
   /// Toggles [product] in the signed-in user's wishlist and returns the
@@ -65,29 +92,36 @@ class CustomerEngagementService {
       throw StateError('This product cannot be wishlisted because its ID is missing.');
     }
 
-    final doc = ref.doc(productId);
-    final exists = (await doc.get()).exists;
-    final nextState = !exists;
-    final batch = _db.batch();
-
-    if (exists) {
-      batch.delete(doc);
-    } else {
-      batch.set(doc, {
-        'productId': productId,
-        'shopId': product.shopId,
-        'productName': product.productName,
-        'mainImage': product.mainImage,
-        'addedAt': FieldValue.serverTimestamp(),
-      });
-    }
-
-    // The wishlist write is the user-facing action. Analytics/personalization
-    // are best-effort and must never make a successful wishlist write look
-    // like a failure in the UI.
-    await batch.commit();
+    final uid = _uid!;
+    _hearts.account(uid);
+    final nextState = await _hearts.toggle(uid, productId, () async {
+      final doc = ref.doc(productId);
+      final exists = (await doc.get()).exists;
+      if (_uid != uid) throw StateError('Account changed.');
+      final nextState = !exists;
+      final batch = _db.batch();
+  
+      if (exists) {
+        batch.delete(doc);
+      } else {
+        batch.set(doc, {
+          'productId': productId,
+          'shopId': product.shopId,
+          'productName': product.productName,
+          'mainImage': product.mainImage,
+          'addedAt': FieldValue.serverTimestamp(),
+        });
+      }
+  
+      // The wishlist write is the user-facing action. Analytics/personalization
+      // are best-effort and must never make a successful wishlist write look
+      // like a failure in the UI.
+      await batch.commit();
+      return nextState;
+    });
+    if (_uid != uid) return nextState;
     await _syncMetric(productId, 'wishlistCount');
-    if (nextState) {
+    if (nextState && _uid == uid) {
       try {
         await CustomerPersonalizationService.instance
             .recordProductSignal(product, event: 'wishlist');

@@ -1,3 +1,4 @@
+import 'web_upload_check.dart';
 import 'public_media.dart';
 import 'media_adapter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -53,8 +54,12 @@ class ProductVideoService {
     try {
       await player.initialize();
       final duration = player.value.duration;
-      if (duration <= Duration.zero || duration > maxDuration) {
-        throw Exception('Product videos must be 20 seconds or shorter.');
+      if (duration <= Duration.zero) {
+        throw Exception('Could not read video duration. Choose an MP4 video.');
+      }
+      if (duration > maxDuration) {
+        final seconds = (duration.inMilliseconds / 1000).toStringAsFixed(1);
+        throw Exception('This video is $seconds seconds long. Maximum allowed is 20 seconds. Please select or record a shorter video.');
       }
       return duration;
     } finally {
@@ -72,6 +77,7 @@ class ProductVideoService {
     final smaller =
         original.length > 4 * 1024 * 1024 ? await encodeVideo(original) : null;
     final bytes = smaller ?? original;
+    if (PublicMedia.enabled) await WebUploadCheck.beforeUpload();
     final begin = await _functions.httpsCallable('beginProductVideo').call({
       'useR2': PublicMedia.enabled,
       'shopId': shopId,

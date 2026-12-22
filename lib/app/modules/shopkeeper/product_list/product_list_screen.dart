@@ -1,4 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
+import '../../../widgets/product_video_preview_button.dart';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shimmer/shimmer.dart';
@@ -234,6 +236,11 @@ class ProductListScreen extends StatelessWidget {
                                     fontStyle: FontStyle.italic,
                                   ),
                                 ),
+                                if (prod.hasVideo) ...[
+                                  const SizedBox(height: 5),
+                                  Align(alignment: Alignment.centerLeft,
+                                    child: ProductVideoPreviewButton(product: prod)),
+                                ],
                                 if (controller.getCollectionPath(prod).isNotEmpty) ...[
                                   const SizedBox(height: 2),
                                   Text(

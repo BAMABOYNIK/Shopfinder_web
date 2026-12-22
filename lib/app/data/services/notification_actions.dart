@@ -1,3 +1,4 @@
+import 'startup_work.dart';
 import 'announcement_service.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -58,7 +59,7 @@ class NotificationActions with WidgetsBindingObserver {
   NotificationActions._();
   static final instance = NotificationActions._();
   static const _native = MethodChannel('shopfinder/notification_actions');
-  Timer? _timer;
+  late final _poller = ForegroundPoller(_poll);
   bool _busy = false;
   bool _bannerVisible = false;
   DateTime? _lastReminderCheck;
@@ -79,7 +80,9 @@ class NotificationActions with WidgetsBindingObserver {
   StreamSubscription? authWatch, reminderWatch;
   List<QueryDocumentSnapshot<Map<String, dynamic>>> reminders = [];
   void initialize() {
+    if (authWatch != null) return;
     authWatch = FirebaseAuth.instance.authStateChanges().listen((user) {
+      _poller.signedIn = user != null;
       reminderWatch?.cancel();
       reminders = [];
       _suppressed.clear();
@@ -103,11 +106,12 @@ class NotificationActions with WidgetsBindingObserver {
     });
     WidgetsBinding.instance.addObserver(this);
     web.initialize(queueNotificationAction);
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _poll());
+    _poller.lifecycle(WidgetsBinding.instance.lifecycleState);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _poller.lifecycle(state);
     if (state == AppLifecycleState.paused) resetSession();
     if (state == AppLifecycleState.resumed) {
       _lastReminderCheck = null;
@@ -149,7 +153,7 @@ class NotificationActions with WidgetsBindingObserver {
   Future<void> _poll() async {
     if (_busy ||
         !ready ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused)
+        !_poller.active)
       return;
     _busy = true;
     try {
@@ -431,7 +435,8 @@ class NotificationActions with WidgetsBindingObserver {
   void dispose() {
     authWatch?.cancel();
     reminderWatch?.cancel();
-    _timer?.cancel();
+    authWatch = reminderWatch = null;
+    _poller.signedIn = false;
     WidgetsBinding.instance.removeObserver(this);
   }
 }

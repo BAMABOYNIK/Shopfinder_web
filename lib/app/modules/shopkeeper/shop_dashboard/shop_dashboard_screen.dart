@@ -1,5 +1,6 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 // lib/modules/shopkeeper/dashboard/shop_dashboard_screen.dart
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1993,7 +1994,7 @@ class ShopDashboardScreen extends StatelessWidget {
 
 /*
 // lib/modules/shopkeeper/dashboard/shop_dashboard_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -4072,7 +4073,7 @@ class ShopDashboardScreen extends StatelessWidget {
 */
 /*
 // lib/modules/shopkeeper/dashboard/shop_dashboard_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6432,7 +6433,7 @@ class ShopDashboardScreen extends StatelessWidget {
   }
 }*/
 // lib/modules/shopkeeper/dashboard/shop_dashboard_screen.dart
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8788,7 +8789,7 @@ class ShopDashboardScreen extends StatelessWidget {
     return labels[category] ?? category.capitalizeFirst ?? category;
   }
 }*/
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10444,7 +10445,7 @@ class ShopDashboardScreen extends StatelessWidget {
   }
 }
 */
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12177,7 +12178,7 @@ class ShopDashboardScreen extends StatelessWidget {
 }
 */
 /*
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13949,7 +13950,7 @@ class ShopDashboardScreen extends StatelessWidget {
 }
 */
 /*
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15709,7 +15710,7 @@ class ShopDashboardScreen extends StatelessWidget {
     })
         .toList();}*/
 
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17490,7 +17491,7 @@ class ShopDashboardScreen extends StatelessWidget {
 
 /*import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19415,7 +19416,7 @@ class ShopDashboardScreen extends StatelessWidget {
 
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../../widgets/product_video_preview_button.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19444,12 +19445,12 @@ class _TimedShopInfoOverlay extends StatefulWidget {
   const _TimedShopInfoOverlay({
     super.key,
     required this.shopName,
-    required this.shopId,
+    required this.fields,
     required this.child,
   });
 
   final String shopName;
-  final String? shopId;
+  final Map<String,dynamic> fields;
   final Widget child;
 
   @override
@@ -19460,19 +19461,12 @@ class _TimedShopInfoOverlay extends StatefulWidget {
 class _TimedShopInfoOverlayState extends State<_TimedShopInfoOverlay> {
   Timer? _hideTimer;
   bool _showDetails = false;
-  bool _isLoadingAddress = false;
-  String _address = '';
-
   void _showShopDetails() {
     _hideTimer?.cancel();
 
     setState(() {
       _showDetails = true;
     });
-
-    if (_address.isEmpty && !_isLoadingAddress) {
-      _loadAddress();
-    }
 
     _hideTimer = Timer(const Duration(seconds: 7), () {
       if (mounted) {
@@ -19483,47 +19477,13 @@ class _TimedShopInfoOverlayState extends State<_TimedShopInfoOverlay> {
     });
   }
 
-  Future<void> _loadAddress() async {
-    final shopId = widget.shopId;
-    if (shopId == null || shopId.trim().isEmpty) {
-      setState(() => _address = 'Address not added');
-      return;
-    }
-
-    setState(() => _isLoadingAddress = true);
-
-    try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('shops')
-          .doc(shopId)
-          .get();
-      final data = snapshot.data() ?? <String, dynamic>{};
-
-      final directAddress = _firstText(data, const [
-        'fullAddress',
-        'formattedAddress',
-        'shopAddress',
-        'address',
-      ]);
-
-      final address = directAddress.isNotEmpty
-          ? directAddress
-          : _buildAddressFromParts(data);
-
-      if (mounted) {
-        setState(() {
-          _address = address.isEmpty ? 'Address not added' : address;
-          _isLoadingAddress = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _address = 'Address not available';
-          _isLoadingAddress = false;
-        });
-      }
-    }
+  String get _address {
+    final data = widget.fields;
+    final direct = _firstText(data, const [
+      'fullAddress', 'formattedAddress', 'shopAddress', 'address',
+    ]);
+    final value = direct.isEmpty ? _buildAddressFromParts(data) : direct;
+    return value.isEmpty ? 'Address not added' : value;
   }
 
   String _firstText(
@@ -19650,11 +19610,7 @@ class _TimedShopInfoOverlayState extends State<_TimedShopInfoOverlay> {
                           const SizedBox(width: 5),
                           Expanded(
                             child: Text(
-                              _isLoadingAddress
-                                  ? 'Loading address...'
-                                  : (_address.isEmpty
-                                  ? 'Address not added'
-                                  : _address),
+                              _address,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,
@@ -19742,7 +19698,10 @@ class ShopDashboardScreen extends StatelessWidget {
 
             final shopData = controller.shop.value;
             if (shopData == null) {
-              return const Center(child: Text("Shop not found"));
+              return Center(child: TextButton(
+                onPressed: controller.refreshData,
+                child: const Text('Shop unavailable. Retry'),
+              ));
             }
 
             return Stack(
@@ -19834,7 +19793,7 @@ class ShopDashboardScreen extends StatelessWidget {
                           onAction: () {
                             AddBannerBottomSheet.show(
                               context: context,
-                              onSave: (_) async => controller.refreshData(),
+                              onSave: (_) async => controller.listenToShop(),
                             );
                           },
                           child: Padding(
@@ -19852,7 +19811,7 @@ class ShopDashboardScreen extends StatelessWidget {
                           actionLabel: "Manage Insights",
                           onAction: () async {
                             await Get.toNamed(AppRoutes.shopInsight);
-                            await controller.refreshData();
+                            controller.listenToShop();
                           },
                           child: shopData.visibleInsightImages.isEmpty
                               ? Padding(
@@ -20200,7 +20159,7 @@ class ShopDashboardScreen extends StatelessWidget {
         _TimedShopInfoOverlay(
           key: _shopInfoOverlayKey,
           shopName: shop.shopName ?? 'My Shop',
-          shopId: ShopGlobal.instance.shopId,
+          fields: controller.shopFields,
           child: _shopPhoto(shop),
         ),
         IgnorePointer(
@@ -20457,15 +20416,16 @@ class ShopDashboardScreen extends StatelessWidget {
       );
     }
 
-    return CachedNetworkImage(
-      imageUrl: imageUrl,
+    return StableNetworkImage(
+      imageUrl.trim(),
+      
       fit: BoxFit.cover,
-      placeholder: (_, __) => Container(
+      frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : Container(
         color: Colors.grey.shade100,
         alignment: Alignment.center,
         child: const CircularProgressIndicator(color: _cyan),
       ),
-      errorWidget: (_, __, ___) => Container(
+      errorBuilder: (_, __, ___) => Container(
         color: Colors.grey.shade100,
         alignment: Alignment.center,
         child: Icon(
@@ -20658,11 +20618,11 @@ class ShopDashboardScreen extends StatelessWidget {
                         }
                       }
                     },
-                    child: CachedNetworkImage(
-                      imageUrl: imageUrl,
+                    child: StableNetworkImage(
+                      imageUrl.trim(),
+                      
                       fit: BoxFit.cover,
-                      placeholder:
-                          (context, url) => Container(
+                      frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
@@ -20683,7 +20643,7 @@ class ShopDashboardScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      errorWidget:
+                      errorBuilder:
                           (context, url, error) => Container(
                         color: Colors.grey.shade200,
                         child: Center(
@@ -20894,11 +20854,11 @@ class ShopDashboardScreen extends StatelessWidget {
                           child: Container(
                             width: double.infinity,
                             color: Colors.white,
-                            child: CachedNetworkImage(
-                              imageUrl: product.mainImage ?? '',
+                            child: StableNetworkImage(
+                              (product.mainImage ?? '').trim(),
+                              
                               fit: BoxFit.contain,
-                              placeholder:
-                                  (_, __) => Container(
+                              frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : Container(
                                 color: Colors.grey.shade100,
                                 child: Center(
                                   child: Icon(
@@ -20908,7 +20868,7 @@ class ShopDashboardScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              errorWidget:
+                              errorBuilder:
                                   (_, __, ___) => Container(
                                 color: Colors.grey.shade100,
                                 child: Center(
@@ -21003,6 +20963,12 @@ class ShopDashboardScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (!controller.isSelectionMode.value && product.hasVideo)
+                          Positioned(
+                            bottom: 6,
+                            right: 6,
+                            child: ProductVideoPreviewButton(product: product),
+                          ),
                       ],
                     ),
                   ),

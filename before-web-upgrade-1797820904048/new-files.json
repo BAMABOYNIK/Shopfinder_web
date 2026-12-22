@@ -1,0 +1,9 @@
+[
+  "lib/app/widgets/product_video_recorder_stub.dart",
+  "lib/app/widgets/stable_network_image.dart",
+  "lib/app/widgets/web_product_crop_dialog.dart",
+  "lib/app/widgets/product_video_recorder.dart",
+  "lib/app/widgets/product_video_recorder_web.dart",
+  "test/web_media_merge_test.dart",
+  "test/shop_form_regression_test.dart"
+]

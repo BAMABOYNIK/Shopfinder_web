@@ -1144,7 +1144,7 @@ class ReferralServicesScreen extends StatelessWidget {
   }
 
   Widget _buildOverviewTab(ReferralServicesController controller) {
-    final searchController = TextEditingController();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1246,12 +1246,11 @@ class ReferralServicesScreen extends StatelessWidget {
           const SizedBox(height: 12),
 
           Obx(() {
-            final isSearching = searchController.text.trim().isNotEmpty;
-            final dataToShow = isSearching
-                ? controller.filteredReferralHistory
-                : controller.combinedHistory;
-
-            if (dataToShow.isEmpty) {
+            final dataToShow = controller.combinedHistory;
+            final failed = controller.historyError.value;
+            final loading = controller.historyBusy.value;
+            final more = controller.hasOlder.value;
+            if (dataToShow.isEmpty && !failed && !loading) {
               return const Center(
                 child: Padding(
                   padding: EdgeInsets.all(32),
@@ -1272,27 +1271,17 @@ class ReferralServicesScreen extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final item = visibleItems[index];
 
-                    if (item is CombinedHistoryItem) {
-                      if (item.type == HistoryType.earning) {
-                        return _buildEarningCard(item.earning!);
-                      } else {
-                        return _buildRedeemCard(item.redeem!);
-                      }
-                    }
-
-                    if (item is ReferralEarning) {
-                      return _buildEarningCard(item);
-                    }
-
-                    return const SizedBox.shrink();
+                    return item.type == HistoryType.earning
+                      ? _buildEarningCard(item.earning!)
+                      : _buildRedeemCard(item.redeem!);
                   },
                 ),
 
-                if (controller.visibleItemsCount.value < dataToShow.length)
+                if (loading && !failed)
+                  const CircularProgressIndicator()
+                else if (more || failed)
                   OutlinedButton(
-                    onPressed: () {
-                      controller.visibleItemsCount.value += 10;
-                    },
+                    onPressed: controller.nextHistory,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.primary,
                       side: BorderSide(color: AppColors.primary),
@@ -1305,7 +1294,7 @@ class ReferralServicesScreen extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      "Load More (${controller.visibleItemsCount.value}/${dataToShow.length})",
+                      failed ? "Retry history" : "Load More",
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,

@@ -1,0 +1,4 @@
+[
+  "lib/app/modules/shopkeeper/shop_dashboard/dashboard_feed.dart",
+  "test/dashboard_feed_test.dart"
+]

@@ -1,4 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
+import '../../../widgets/product_video_preview_button.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shopfinder/app/utils/app_colors.dart';
@@ -114,6 +115,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ),
       ),
       actions: [
+        if (widget.product.hasVideo)
+          Center(child: ProductVideoPreviewButton(product: widget.product)),
         Container(
           margin: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -147,17 +150,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       },
                       itemCount: images.length,
                       itemBuilder: (context, index) {
-                        return CachedNetworkImage(
-                          imageUrl: images[index],
+                        return StableNetworkImage(
+                          images[index].trim(),
+                          
                           fit: BoxFit.cover,
-                          placeholder:
-                              (_, __) => Container(
+                          frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : Container(
                                 color: Colors.grey.shade200,
                                 child: const Center(
                                   child: CircularProgressIndicator(),
                                 ),
                               ),
-                          errorWidget:
+                          errorBuilder:
                               (_, __, ___) => Container(
                                 color: Colors.grey.shade200,
                                 child: Icon(
@@ -736,12 +739,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: CachedNetworkImage(
-                        imageUrl: images[index],
+                      child: StableNetworkImage(
+                        images[index].trim(),
+                        
                         fit: BoxFit.cover,
-                        placeholder:
-                            (_, __) => Container(color: Colors.grey.shade200),
-                        errorWidget:
+                        frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : Container(color: Colors.grey.shade200),
+                        errorBuilder:
                             (_, __, ___) => Container(
                               color: Colors.grey.shade200,
                               child: const Icon(Icons.error),

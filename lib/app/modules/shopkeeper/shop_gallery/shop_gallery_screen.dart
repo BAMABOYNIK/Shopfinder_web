@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 // lib/modules/shopkeeper/shop_gallery/shop_gallery_screen.dart
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -82,7 +83,7 @@ class ShopGalleryScreen extends StatelessWidget {
                                   width: double.infinity,
                                   height: double.infinity,
                                 )
-                              : Image.network(
+                              : StableNetworkImage(
                                   controller.currentLogoUrl.value,
                                   fit: BoxFit.cover,
                                   width: double.infinity,
@@ -168,7 +169,7 @@ class ShopGalleryScreen extends StatelessWidget {
                                     width: double.infinity,
                                     height: double.infinity,
                                   )
-                                  : Image.network(
+                                  : StableNetworkImage(
                                     image['path'],
                                     fit: BoxFit.cover,
                                     width: double.infinity,
@@ -267,7 +268,7 @@ class ShopGalleryScreen extends StatelessWidget {
                   child:
                       isLocal
                           ? XFileImage.fromPath(path: imagePath, fit: BoxFit.contain)
-                          : Image.network(imagePath, fit: BoxFit.contain),
+                          : StableNetworkImage(imagePath, fit: BoxFit.contain),
                 ),
               ),
             ),

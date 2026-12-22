@@ -1,4 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
+
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -382,7 +383,7 @@ class CustomerDashboardScreen extends StatelessWidget {
                   iconUrl != null
                       ? ClipRRect(
                         borderRadius: BorderRadius.circular(15),
-                        child: Image.network(
+                        child: StableNetworkImage(
                           iconUrl,
                           fit: BoxFit.fill,
                           width: double.infinity,

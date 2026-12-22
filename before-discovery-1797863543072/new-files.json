@@ -1,0 +1,4 @@
+[
+  "lib/app/modules/customer/customer_dashboard/discovery_helper.dart",
+  "test/discovery_test.dart"
+]

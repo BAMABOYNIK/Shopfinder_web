@@ -1,0 +1,4 @@
+[
+  "lib/app/modules/customer/resource_pages.dart",
+  "test/resource_pages_test.dart"
+]

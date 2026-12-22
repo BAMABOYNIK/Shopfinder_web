@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -131,7 +132,7 @@ class ShopInsightScreen extends StatelessWidget {
                             }
                           },
                           child: isRemote
-                              ? Image.network(
+                              ? StableNetworkImage(
                                   controller.currentUrls[remoteIndex],
                                   fit: BoxFit.cover,
                                   errorBuilder: (_, __, ___) => Container(

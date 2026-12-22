@@ -30,6 +30,7 @@ import 'package:shopfinder/app/modules/splash_screen/splash_binding.dart';
 import 'package:shopfinder/app/modules/splash_screen/splash_screen.dart';
 
 import '../data/models/product_model.dart';
+import '../data/models/shop_model.dart';
 import '../modules/customer/customer_widgets/customer_recharge_gate.dart';
 import '../modules/auth/user_profile_update_screen/user_profile_update_controller.dart';
 import '../modules/auth/user_profile_update_screen/user_profile_update_screen.dart';
@@ -159,8 +160,8 @@ class AppRoutes {
     ),
     GetPage(
       name: addProduct,
-      page: () => AddProductScreen(),
-      // AddProductScreen registers its own controller; avoid double binding.
+      page: () => const AddProductScreen(),
+      binding: AddProductBinding(),
     ),
 
     GetPage(
@@ -228,9 +229,13 @@ class AppRoutes {
       name: customersShopDetails, // e.g., '/customers/shop-details'
       page: () {
         final args = Get.arguments;
-        final shopId = args is String
-            ? args
-            : (args is Map ? args['shopId']?.toString() : null);
+        // Dashboard cards pass a ShopModel. Only use its ID for the
+        // server-side eligibility lookup, never its cached package status.
+        final shopId = args is ShopModel
+            ? args.shopId
+            : (args is String
+                ? args
+                : (args is Map ? args['shopId']?.toString() : null));
         return CustomerRechargeGate(
           shopId: shopId,
           child: const CustomersShopDetailsScreen(),

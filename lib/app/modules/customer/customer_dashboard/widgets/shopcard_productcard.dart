@@ -1,5 +1,6 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 // Product Card Widget
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';

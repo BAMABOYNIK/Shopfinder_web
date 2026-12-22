@@ -1,3 +1,5 @@
+import 'discovery_helper.dart';
+import 'home_reads.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'dart:async';
 import 'dart:math' as math;
@@ -17,7 +19,9 @@ import 'shop_feed_fallback.dart';
 import 'shop_feed_pagination.dart';
 
 class CustomerDashboardController extends GetxController {
-  final FirestoreService firestore = FirestoreService();
+  CustomerDashboardController({FirestoreService? service})
+      : firestore = service ?? FirestoreService();
+  final FirestoreService firestore;
   final ProductSimilarityService similarity = ProductSimilarityService.instance;
 
   final GlobalCategoriesService globalCategories =
@@ -58,9 +62,13 @@ class CustomerDashboardController extends GetxController {
 
   final RxSet<String> productLoadingShopIds = <String>{}.obs;
 
-  final _continuations = <String, ProductPage>{};
-  Timer? _searchDelay;
-  bool _expanding = false;
+  final _continuations = <String, ProductPage>{}.obs;
+  final searchingMore = false.obs;
+  final hasSearchText = false.obs;
+  final _ranking = DiscoveryRanking<ProductModel>(productsPerShopLimit);
+  late final _input = DiscoveryInput((text) {
+    if (!isClosed && searchQuery.value != text) searchQuery.value = text;
+  });
 
   // Search
   final RxBool isSearchActive = false.obs;
@@ -84,15 +92,15 @@ class CustomerDashboardController extends GetxController {
   static const Duration productRevealDelay =
   Duration(milliseconds: 90);
 
-  // Avoid repeated requests when location values change together.
+  // Coalesce rapid category changes.
   static const Duration refreshDebounceDuration =
-  Duration(milliseconds: 250);
+  Duration(milliseconds: 300);
 
   int _refreshGeneration = 0;
   Timer? _refreshDebounce;
   Timer? _nextRechargeExpiryTimer;
 
-  late final Worker _locationWorker;
+
   late final Worker _categoryWorker;
   late final Worker _searchWorker;
 
@@ -110,15 +118,7 @@ class CustomerDashboardController extends GetxController {
     super.onInit();
     activeGreeting.value = _greetingForCurrentTime();
 
-    _locationWorker = everAll(
-      <RxInterface>[
-        locationService.latitude,
-        locationService.longitude,
-        locationService.radius,
-      ],
-          (_) => _scheduleShopRefresh(),
-    );
-
+    // Location and radius apply on Refresh. Category changes refresh automatically.
     _categoryWorker = ever(
       selectedCategoryIds,
           (_) => _scheduleShopRefresh(),
@@ -135,7 +135,7 @@ class CustomerDashboardController extends GetxController {
         _pageRequestGeneration++;
         isLoadingMoreShops.value = false;
         _filterShops();
-        _scheduleSearchPages();
+
       },
     );
 
@@ -179,91 +179,26 @@ class CustomerDashboardController extends GetxController {
     );
   }
 
- /* Future<void> _refreshShops() async {
-    final int generation = ++_refreshGeneration;
-    _nextRechargeExpiryTimer?.cancel();
-
-    try {
-      isShopsLoading.value = true;
-      showFetchingShopsIndicator.value = true;
-      isLoadingMoreShops.value = false;
-      _pageRequestGeneration++;
-
-      final List<String> categoryIds =
-      selectedCategoryIds.toList();
-
-      final List<ShopModel> allShops =
-      await firestore.getShopsByCategories(categoryIds);
-
-      if (generation != _refreshGeneration || isClosed) {
-        return;
-      }
-
-      // Use the customer's fixed 50 km presence check for fallback routing,
-      // independent of the radius selected in the location picker. The shop's
-      // own shopLevel is the only criterion for the national fallback.
-      // Sorting is finished for ALL eligible shops before UI pagination.
-      final bool hasLocation = locationService.latitude.value != 0.0 &&
-          locationService.longitude.value != 0.0;
-      final List<ShopModel> visibleShops = ShopFeedFallback.selectShops(
-        shops: allShops,
-        distanceKmFor: _shopDistanceKm,
-        hasCustomerLocation: hasLocation,
-        isWithinSelectedRadius: (ShopModel shop) {
-          final coordinates = _shopCoordinates(shop);
-          if (coordinates == null) return false;
-          return locationService.isWithinRadius(
-            coordinates.$1,
-            coordinates.$2,
-          );
-        },
-      );
-
-      // Keep the full sorted pool in memory but show at most 20 shop cards.
-      _visibleShopLimit = ShopFeedPagination.pageSize;
-      _queuedProductShopIds.clear();
-      _queuedProductLoads = Future<void>.value();
-      shops.assignAll(visibleShops);
-      _scheduleNextRechargeExpiry(visibleShops);
-
-      _continuations.clear();
-      _searchableShopProducts.clear();
-      shopProducts.clear();
-      productLoadingShopIds.clear();
-      _filterShops();
-
-      // Shop list has loaded. Products continue in the background.
-      isShopsLoading.value = false;
-
-      // Only fetch products for the currently rendered shop cards.
-      _queueProductLoads(filteredShops.toList(), initialPage: true);
-    } catch (_) {
-      if (generation == _refreshGeneration && !isClosed) {
-        final stillActive = shops
-            .where((shop) => shop.hasActiveRecharge)
-            .toList(growable: false);
-
-        shops.assignAll(stillActive);
-
-        _filterShops();
-
-        //_scheduleNextRechargeExpiry(stillActive);
-        shops.clear();
-        _filterShops();
-        showFetchingShopsIndicator.value = false;
-
-        Get.snackbar(
-          'Error',
-          'Failed to update nearby shops',
-        );
-      }
-    } finally {
-      if (generation == _refreshGeneration && !isClosed) {
-        isShopsLoading.value = false;
-      }
-    }
-  }*/
   bool _localOnly=false;
+  // The repository filters categories after the same Firestore query.
+  // Keep national and exact-coordinate results separate.
+  final _shopReads = HomeReads<(double?, double?), List<ShopModel>>(2, ttl: HomeReads.shopLifetime);
+  final _previews = HomeReads<String, ProductPage>(60, ttl: HomeReads.previewLifetime);
+  bool _manualRefresh = false;
+
+  void _clearHomeReads() {
+    _shopReads.clear();
+    _previews.clear();
+  }
+
+  Future<List<ShopModel>> _matchingShops(List<String> ids,
+      {double? latitude, double? longitude}) async {
+    final result = await _shopReads.read((latitude, longitude),
+        () => firestore.getShopsByCategories(const <String>[],
+            latitude: latitude, longitude: longitude));
+    return homeCategoryMatches(result, ids, DateTime.now());
+  }
+
   Future<void> _refreshShops({bool full=false,int? reveal}) async {
     final int generation = ++_refreshGeneration;
     _nextRechargeExpiryTimer?.cancel();
@@ -271,7 +206,7 @@ class CustomerDashboardController extends GetxController {
     try {
       isShopsLoading.value = true;
       shopLoadFailed.value = false;
-      showFetchingShopsIndicator.value = true;
+      showFetchingShopsIndicator.value = shops.isEmpty;
       isLoadingMoreShops.value = false;
       _pageRequestGeneration++;
 
@@ -281,12 +216,14 @@ class CustomerDashboardController extends GetxController {
       List<ShopModel>? nearby;
       if(geo&&!full&&searchQuery.value.trim().isEmpty&&lat>=6&&lat<=38&&lon>=67&&lon<=98){
         try{
-          final box=await firestore.getShopsByCategories(categoryIds,latitude:lat,longitude:lon);
+          final box=await _matchingShops(categoryIds,latitude:lat,longitude:lon);
+          if (generation != _refreshGeneration || isClosed) return;
           final local=box.where((s)=>_shopDistanceKm(s)<=50).toList();
           if(local.length>=ShopFeedPagination.pageSize&&searchQuery.value.trim().isEmpty)nearby=local;
         }on FirebaseException catch(e){debugPrint('Using full shop query: ${e.code}');}
       }
-      final allShops=nearby??await firestore.getShopsByCategories(categoryIds);
+      if (generation != _refreshGeneration || isClosed) return;
+      final allShops=nearby??await _matchingShops(categoryIds);
 
       if (generation != _refreshGeneration || isClosed) return;
 
@@ -317,13 +254,23 @@ class CustomerDashboardController extends GetxController {
       _scheduleNextRechargeExpiry(visibleShops);
 
       _continuations.clear();
-      _searchableShopProducts.clear();
-      shopProducts.clear();
+      _ranking.reset();
+      final retainedIds = visibleShops.map((s) => s.shopId).toSet();
+      _searchableShopProducts.removeWhere((id, _) => !retainedIds.contains(id));
+      shopProducts.removeWhere((id, _) => !retainedIds.contains(id));
       productLoadingShopIds.clear();
       _filterShops();
 
       isShopsLoading.value = false;
-      _queueProductLoads(filteredShops.toList(), initialPage: true);
+      final first = filteredShops.toList();
+      if (searchQuery.value.isNotEmpty) {
+        final included = first.map((s) => s.shopId).toSet();
+        for (final s in visibleShops) {
+          if (first.length >= ShopFeedPagination.pageSize) break;
+          if (included.add(s.shopId)) first.add(s);
+        }
+      }
+      _queueProductLoads(first, initialPage: true);
     } catch (error) {
       if (generation != _refreshGeneration || isClosed) return;
 
@@ -472,9 +419,15 @@ class CustomerDashboardController extends GetxController {
       int generation,
       ) async {
     try {
-      final preview = await firestore.getDashboardPage(
+      if (generation != _refreshGeneration || isClosed) return;
+      final preview = await _previews.read(
         shopId,
-        limit: productsPerShopLimit,
+        () => firestore.getDashboardPage(shopId, limit: productsPerShopLimit),
+        validate: (page) async {
+          if (await firestore.hasActiveCustomerRecharge(shopId)) return page;
+          return const ProductPage(products: [], lastDocument: null, hasMore: false);
+        },
+        keep: (page) => page.products.isNotEmpty,
       );
       final downloadedProducts = preview.products;
 
@@ -485,10 +438,11 @@ class CustomerDashboardController extends GetxController {
       final List<ProductModel> searchableProducts = downloadedProducts
           .where((product) => product.isDeleted != true)
           .toList(growable: false);
+      _ranking.invalidate(shopId);
       _searchableShopProducts[shopId] = searchableProducts;
       if (preview.hasMore) {
         _continuations[shopId] = preview;
-        _scheduleSearchPages();
+
       }
 
       final List<ProductModel> limitedProducts =
@@ -496,6 +450,16 @@ class CustomerDashboardController extends GetxController {
           .take(productsPerShopLimit)
           .toList(growable: false);
 
+      if (shopProducts.containsKey(shopId)) {
+        shopProducts[shopId] = List<ProductModel>.unmodifiable(limitedProducts);
+        if (searchQuery.value.trim().isNotEmpty) _filterShops();
+        return;
+      }
+      if (searchQuery.value.isNotEmpty) {
+        shopProducts[shopId] = List<ProductModel>.unmodifiable(limitedProducts);
+        _filterShops();
+        return;
+      }
       // Display products one at a time.
       for (
       int index = 0;
@@ -517,18 +481,13 @@ class CustomerDashboardController extends GetxController {
           ],
         );
 
-        // Update product-name search as products arrive.
-        if (searchQuery.value.trim().isNotEmpty) {
-          _filterShops();
-        }
-
         if (index < limitedProducts.length - 1) {
           await Future<void>.delayed(productRevealDelay);
         }
       }
     } catch (_) {
       if (generation == _refreshGeneration && !isClosed) {
-        shopProducts[shopId] = <ProductModel>[];
+        shopProducts.putIfAbsent(shopId, () => <ProductModel>[]);
       }
     } finally {
       if (generation == _refreshGeneration && !isClosed) {
@@ -537,37 +496,40 @@ class CustomerDashboardController extends GetxController {
     }
   }
 
-  // Expand only the shops already revealed by the feed when a customer
-  // actually searches. Reuse results across keystrokes and stop on clear.
-  void _scheduleSearchPages() {
-    _searchDelay?.cancel();
-    if (searchQuery.value.trim().isEmpty || _expanding || isClosed) return;
-    _searchDelay = Timer(const Duration(milliseconds: 450), () {
-      unawaited(_expandSearchPages());
-    });
-  }
+  bool get canSearchMore => searchQuery.value.isNotEmpty &&
+      (_continuations.isNotEmpty || shops.any((s) => s.hasActiveRecharge &&
+         s.shopId.isNotEmpty && !_queuedProductShopIds.contains(s.shopId)));
 
-  Future<void> _expandSearchPages() async {
-    if (_expanding || isClosed) return;
-    _expanding = true;
+  Future<void> searchMoreProducts() async {
+    if (isClosed || _input.pending || searchingMore.value || isShopsLoading.value ||
+        searchQuery.value.isEmpty) return;
     final generation = _refreshGeneration;
-    final failed = <String>{};
+    final query = searchQuery.value;
+    searchingMore.value = true;
+    bool current() => !isClosed && generation == _refreshGeneration &&
+        !_input.pending && query == searchQuery.value;
+    var failed = false;
     try {
-      while (!isClosed && generation == _refreshGeneration &&
-          searchQuery.value.trim().isNotEmpty) {
-        final ids = _continuations.keys
-            .where((id) => !failed.contains(id))
-            .take(simultaneousShopRequests)
-            .toList();
-        if (ids.isEmpty) break;
-        await Future.wait(ids.map((id) async {
+      final round = DiscoveryRound();
+      // A tap advances each of up to 20 shops once. Rotate cursors fairly.
+      final ids = _continuations.keys.take(ShopFeedPagination.pageSize).toList();
+      if (ids.isEmpty) {
+        final next = shops.where((s) => s.hasActiveRecharge &&
+            s.shopId.isNotEmpty && !_queuedProductShopIds.contains(s.shopId))
+            .take(ShopFeedPagination.pageSize).toList();
+        _queueProductLoads(next);
+        await _queuedProductLoads;
+      }
+      while (current()) {
+        final batch = round.take(ids, simultaneousShopRequests);
+        if (batch.isEmpty) break;
+        await Future.wait(batch.map((id) async {
+          final cursor = _continuations[id];
+          if (cursor == null) return;
           try {
-            final page = await firestore.getDashboardPage(
-              id,
-              limit: 40,
-              after: _continuations[id],
-            );
-            if (isClosed || generation != _refreshGeneration) return;
+            final page = await firestore.getDashboardPage(id, limit: 20, after: cursor);
+            if (isClosed || generation != _refreshGeneration ||
+                !identical(cursor, _continuations[id])) return;
             _searchableShopProducts[id] = [
               ...?_searchableShopProducts[id],
               ...page.products,
@@ -575,17 +537,17 @@ class CustomerDashboardController extends GetxController {
             _continuations.remove(id);
             if (page.hasMore) _continuations[id] = page;
           } catch (_) {
-            failed.add(id);
+            failed = true;
           }
         }));
-        if (generation == _refreshGeneration && !isClosed &&
-            searchQuery.value.trim().isNotEmpty) {
-          _filterShops();
-        }
+        if (!isClosed && generation == _refreshGeneration &&
+            searchQuery.value.isNotEmpty) _filterShops();
+      }
+      if (current() && failed) {
+        Get.snackbar('Search incomplete', 'Some products could not load. Try again.');
       }
     } finally {
-      _expanding = false;
-      if (generation != _refreshGeneration && !isClosed) _scheduleSearchPages();
+      if (!isClosed) searchingMore.value = false;
     }
   }
 
@@ -618,6 +580,7 @@ class CustomerDashboardController extends GetxController {
       nextExpiry.difference(now) +
           const Duration(milliseconds: 1),
           () {
+        _clearHomeReads();
         _filterShops();
         unawaited(_refreshShops());
       },
@@ -650,9 +613,12 @@ class CustomerDashboardController extends GetxController {
   }
 
   void _onSearchChanged() {
-    searchQuery.value =
-        searchController.text.trim();
+    final value = searchController.text;
+    hasSearchText.value = value.isNotEmpty;
+    _input.change(value);
   }
+
+  void submitSearch(String value) => _input.change(value, submit: true);
 
   // Explicit "Load more" button; append the next 20 without re-fetching shops.
   Future<void> loadMoreShops() async {
@@ -738,15 +704,14 @@ class CustomerDashboardController extends GetxController {
       final products = _searchableShopProducts[shop.shopId] ??
           shopProducts[shop.shopId] ??
           <ProductModel>[];
-      for (final product in products) {
-        final productScore = similarity.searchScore(
-          product: product,
-          query: query,
-          shopName: shopName,
-          categoryName: categoryNameById[product.categoryId] ?? '',
-        );
-        bestScore = math.max(bestScore, productScore);
-      }
+      final productScore = _ranking.score(shop.shopId, query, products,
+          (product) => similarity.searchScore(
+            product: product,
+            query: query,
+            shopName: shopName,
+            categoryName: categoryNameById[product.categoryId] ?? '',
+          ));
+      bestScore = math.max(bestScore, productScore);
 
       if (bestScore > 0) {
         scoredShops.add(MapEntry(shop, bestScore));
@@ -762,28 +727,8 @@ class CustomerDashboardController extends GetxController {
     final query = searchQuery.value.trim();
     if (query.isEmpty) return displayedProducts;
 
-    final products = _searchableShopProducts[shop.shopId] ?? displayedProducts;
-    if (products.isEmpty) return displayedProducts;
-
-    final categoryNameById = <String, String>{
-      for (final category in categories)
-        if (category.categoryId.isNotEmpty)
-          category.categoryId: category.name ?? '',
-    };
-
-    final ranked = similarity.rankSearchResults(
-      query: query,
-      candidates: products,
-      shopNameFor: (_) => shop.shopName ?? '',
-      categoryNameFor: (product) =>
-          categoryNameById[product.categoryId] ?? '',
-    );
-
-    // If the shop itself matched (for example by shop name/city) but none of
-    // the currently loaded products did, keep showing the normal shop items.
-    return ranked.isEmpty
-        ? displayedProducts
-        : ranked.take(productsPerShopLimit).toList(growable: false);
+    final ranked = _ranking.results(shop.shopId, query);
+    return ranked.isEmpty ? displayedProducts : ranked;
   }
 
   bool isProductLoadingForShop(String shopId) {
@@ -832,27 +777,36 @@ class CustomerDashboardController extends GetxController {
 
   /// Manually reload shops and products with the currently selected location.
   Future<void> refreshDashboard() async {
-    if (isShopsLoading.value ||
-        showFetchingShopsIndicator.value) {
-      return;
-    }
-
+    if (isClosed || _manualRefresh || isShopsLoading.value ||
+        showFetchingShopsIndicator.value) return;
+    _manualRefresh = true;
     _refreshDebounce?.cancel();
     try {
-      categories.assignAll(await firestore.getAllCategories());
-    } catch (_) {
-      // Keep the current catalog when refreshing offline.
+      try {
+        final fresh = await firestore.getAllCategories();
+        if (isClosed) return;
+        categories.assignAll(fresh);
+      } catch (_) {
+        // Retain current categories offline.
+      }
+      if (isClosed) return;
+      _refreshDebounce?.cancel();
+      _clearHomeReads();
+      await _refreshShops();
+    } finally {
+      _manualRefresh = false;
     }
-    await _refreshShops();
   }
 
   @override
   void onClose() {
+    _clearHomeReads();
     _refreshGeneration++;
     _refreshDebounce?.cancel();
 
-    _searchDelay?.cancel();
-    _locationWorker.dispose();
+    _input.dispose();
+    _ranking.reset();
+
     _categoryWorker.dispose();
     _searchWorker.dispose();
     _nextRechargeExpiryTimer?.cancel();

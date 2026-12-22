@@ -45,7 +45,10 @@ class Announcements extends ChangeNotifier {
     cachedAt = 0;
   }
 
+  bool _started = false;
   void start() {
+    if (_started) return;
+    _started = true;
     FirebaseAuth.instance.authStateChanges().listen((user) {
       profile?.cancel();
       following?.cancel();

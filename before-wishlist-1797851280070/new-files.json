@@ -1,0 +1,4 @@
+[
+  "lib/app/data/services/wishlist_cache.dart",
+  "test/wishlist_cache_test.dart"
+]

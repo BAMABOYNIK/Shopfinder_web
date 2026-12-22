@@ -2,7 +2,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shopfinder/app/data/services/firebase_auth_service.dart';
-import 'package:shopfinder/app/data/services/global_categories_service.dart';
 import 'package:shopfinder/app/data/services/hive_service.dart';
 import 'package:shopfinder/app/data/services/product_deep_link_service.dart';
 import 'package:shopfinder/app/data/services/user_global.dart';
@@ -12,22 +11,20 @@ import '../refferel_system/referrel_service.dart';
 
 class SplashController extends GetxController {
   final authService = FirebaseAuthService();
-  final categoriesService = Get.find<GlobalCategoriesService>();
 
   @override
-  void onInit() {
-    super.onInit();
+  void onReady() {
+    super.onReady();
     _initializeAppFlow();
   }
 
   Future<void> _initializeAppFlow() async {
     try {
-      // Nice splash delay
-      await Future.delayed(const Duration(milliseconds: 2200));
 
       // Firebase Auth must restore any existing session BEFORE a referral
       // link is allowed to open registration (including cold app launches).
       final signedInUser = await FirebaseAuth.instance.authStateChanges().first;
+      if (isClosed) return;
       final referralCode = ReferralService.shouldNavigateToRegister
           ? ReferralService.referralFromLink
           : null;
@@ -55,8 +52,6 @@ class SplashController extends GetxController {
         return;
       }
 
-      // Load categories early
-      await categoriesService.initialize();
 
       // ────────────────────────────────────────────────
       // PRIORITY 1: Check Firebase current user (works for Google, email, etc.)

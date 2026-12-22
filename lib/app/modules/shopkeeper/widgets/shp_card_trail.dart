@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -30,7 +31,7 @@ class ShopCard extends StatelessWidget {
                 /// SHOP IMAGE
                 Positioned.fill(
                   bottom: 0,
-                  child: Image.network(
+                  child: StableNetworkImage(
                     "https://images.unsplash.com/photo-1604719312566-8912e9c8a213",
                     fit: BoxFit.cover,
                   ),
@@ -185,7 +186,7 @@ class _AnimatedShopCardState extends State<AnimatedShopCard>
                   children: [
                     /// SHOP IMAGE
                     Positioned.fill(
-                      child: Image.network(
+                      child: StableNetworkImage(
                         "https://images.unsplash.com/photo-1604719312566-8912e9c8a213",
                         fit: BoxFit.cover,
                       ),
@@ -346,7 +347,7 @@ class AnimatedTentPainter extends CustomPainter {
 
           /// SHOP IMAGE
           SliverToBoxAdapter(
-            child: Image.network(
+            child: StableNetworkImage(
               "https://images.unsplash.com/photo-1604719312566-8912e9c8a213",
               height: 250,
               fit: BoxFit.cover,
@@ -409,7 +410,7 @@ class TentAppBarExample extends StatelessWidget {
 
           /// SHOP IMAGE
           Expanded(
-            child: Image.network(
+            child: StableNetworkImage(
               "https://images.unsplash.com/photo-1604719312566-8912e9c8a213",
               fit: BoxFit.cover,
             ),

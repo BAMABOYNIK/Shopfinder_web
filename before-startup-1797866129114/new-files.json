@@ -1,0 +1,4 @@
+[
+  "lib/app/data/services/startup_work.dart",
+  "test/startup_work_test.dart"
+]

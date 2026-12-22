@@ -1,5 +1,6 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:shopfinder/app/data/services/shop_hours.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -78,8 +79,7 @@ Widget  buildShopCard(ShopModel shop, List<ProductModel> products) {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Image(
-                        image: CachedNetworkImageProvider(shop.shopLogo!),
+                      child: StableNetworkImage(shop.shopLogo!,
                         fit: BoxFit.cover,
                         width: double.infinity,
                         height: double.infinity,
@@ -301,6 +301,7 @@ Widget  buildShopCard(ShopModel shop, List<ProductModel> products) {
                   SizedBox(
                     height: 150,
                     child: ListView.builder(
+                      key: PageStorageKey<String>('products-${shop.shopId}'),
                       scrollDirection: Axis.horizontal,
                       itemCount: products.length,
                       itemBuilder: (context, index) {
@@ -335,8 +336,7 @@ Widget _buildBannerCarousel(List<dynamic> banners) {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10), // same radius as container
 
-          child: Image(
-            image: CachedNetworkImageProvider(url),
+          child: StableNetworkImage(url,
             fit: BoxFit.cover,
             // ── Placeholder while loading ───────────────────────────────
             loadingBuilder: (context, child, loadingProgress) {

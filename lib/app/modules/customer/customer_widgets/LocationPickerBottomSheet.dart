@@ -22,7 +22,7 @@ class _CustomerLocationPickerPageState
   final GlobalLocationService locationService =
       Get.find<GlobalLocationService>();
 
-  late GoogleMapController mapController;
+  GoogleMapController? mapController;
 
   final Rx<LatLng> selectedPosition = Rx<LatLng>(
     const LatLng(28.7041, 77.1025),
@@ -45,6 +45,15 @@ class _CustomerLocationPickerPageState
   final Location location = Location();
 
   @override
+  void dispose() {
+    mapController = null;
+    _changes.dispose();
+    placesController.dispose();
+    super.dispose();
+  }
+
+  late final Worker _changes;
+  @override
   void initState() {
     super.initState();
 
@@ -54,7 +63,7 @@ class _CustomerLocationPickerPageState
     // Always try current location first
     _tryLoadCurrentOrSaved();
 
-    everAll([selectedPosition, selectedRadiusMeters], (_) {
+    _changes = everAll([selectedPosition, selectedRadiusMeters], (_) {
       _updateCircleAndMarker();
     });
 
@@ -78,6 +87,7 @@ class _CustomerLocationPickerPageState
     } else {
       // Only fetch current if truly nothing saved
       await locationService.fetchCurrentLocation();
+      if (!mounted) return;
 
       if (locationService.latitude.value != 0.0) {
         selectedPosition.value = LatLng(
@@ -95,10 +105,10 @@ class _CustomerLocationPickerPageState
       }
     }
 
-    isMapLoading.value = false;
+    if (mounted) isMapLoading.value = false;
 
     // Always move camera to final position
-    mapController.animateCamera(
+    mapController?.animateCamera(
       CameraUpdate.newLatLngZoom(selectedPosition.value, 14),
     );
 
@@ -114,14 +124,18 @@ class _CustomerLocationPickerPageState
     final location = Location();
 
     bool serviceEnabled = await location.serviceEnabled();
+    if (!mounted) return false;
     if (!serviceEnabled) {
       serviceEnabled = await location.requestService();
+      if (!mounted) return false;
     }
     if (!serviceEnabled) return false;
 
     var permission = await location.hasPermission();
+    if (!mounted) return false;
     if (permission == PermissionStatus.denied) {
       permission = await location.requestPermission();
+      if (!mounted) return false;
       if (permission != PermissionStatus.granted) return false;
     }
 
@@ -293,10 +307,12 @@ class _CustomerLocationPickerPageState
                             zoom: 14,
                           ),
                           onMapCreated: (controller) {
+                            if (!mounted) return;
                             mapController = controller;
                             Future.delayed(
                               const Duration(milliseconds: 600),
                               () {
+                                if (!mounted) return;
                                 isMapLoading.value = false;
                                 _updateCircleAndMarker(useSelectedStyle: true);
                               },
@@ -304,7 +320,7 @@ class _CustomerLocationPickerPageState
                           },
                           onTap: (latLng) {
                             selectedPosition.value = latLng;
-                            mapController.animateCamera(
+                            mapController?.animateCamera(
                               CameraUpdate.newLatLng(latLng),
                             );
                             // After tap → default style (user is still choosing)
@@ -380,6 +396,7 @@ class _CustomerLocationPickerPageState
                       onPressed: () async {
                         isMapLoading.value = true;
                         await locationService.fetchCurrentLocation();
+                        if (!mounted) return;
 
                         selectedPosition.value = LatLng(
                           locationService.latitude.value,
@@ -390,7 +407,7 @@ class _CustomerLocationPickerPageState
                             .value = (locationService.radius.value * 1000)
                             .clamp(minRadiusMeters, maxRadiusMeters);
 
-                        mapController.animateCamera(
+                        mapController?.animateCamera(
                           CameraUpdate.newLatLngZoom(
                             selectedPosition.value,
                             15,
@@ -400,7 +417,7 @@ class _CustomerLocationPickerPageState
                         _updateCircleAndMarker(useSelectedStyle: true);
 
                         Future.delayed(const Duration(milliseconds: 800), () {
-                          isMapLoading.value = false;
+                          if (mounted) isMapLoading.value = false;
                         });
                       },
                     ),
@@ -459,8 +476,12 @@ class _CustomerLocationPickerPageState
                                     await Future.delayed(
                                       const Duration(milliseconds: 400),
                                     );
-                                    Navigator.of(context).pop();
+                                    if (context.mounted &&
+                                        ModalRoute.of(context)?.isCurrent ==
+                                            true)
+                                      Navigator.of(context).pop();
                                   } catch (e) {
+                                    if (!mounted) return;
                                     Get.snackbar(
                                       'Error',
                                       'Failed to save location: ${e.toString()}',
@@ -468,7 +489,7 @@ class _CustomerLocationPickerPageState
                                       colorText: Colors.white,
                                     );
                                   } finally {
-                                    isConfirming.value = false;
+                                    if (mounted) isConfirming.value = false;
                                   }
                                 },
                       ),
@@ -540,10 +561,10 @@ class _CustomerLocationPickerPageState
       // Show loading
       isMapLoading.value = true;
 
-      List<geocoding.GeoLocation> locations = await geocoding.locationFromAddress(
-        query,
-      );
+      List<geocoding.GeoLocation> locations = await geocoding
+          .locationFromAddress(query);
 
+      if (!mounted) return;
       if (locations.isNotEmpty) {
         final loc = locations.first;
         final newPos = LatLng(loc.latitude, loc.longitude);
@@ -551,7 +572,7 @@ class _CustomerLocationPickerPageState
         selectedPosition.value = newPos;
 
         // Animate to new location
-        mapController.animateCamera(CameraUpdate.newLatLngZoom(newPos, 15));
+        mapController?.animateCamera(CameraUpdate.newLatLngZoom(newPos, 15));
 
         // Use selected (blue/azure) marker style after successful search
         _updateCircleAndMarker(useSelectedStyle: true);
@@ -562,6 +583,7 @@ class _CustomerLocationPickerPageState
         Get.snackbar('Not Found', 'No location found for "$query"');
       }
     } catch (e) {
+      if (!mounted) return;
       Get.snackbar(
         'Error',
         'Failed to find location.\nTry a more specific address.',
@@ -569,7 +591,7 @@ class _CustomerLocationPickerPageState
       );
     } finally {
       Future.delayed(const Duration(milliseconds: 400), () {
-        isMapLoading.value = false;
+        if (mounted) isMapLoading.value = false;
       });
     }
   }

@@ -31,3 +31,29 @@ export async function transcode(bytes) {
     }finally{check.dispose();}
   }finally{clearTimeout(timer);input.dispose();}
 }
+
+// Browser MediaRecorder can leave mvhd.duration at zero in fragmented MP4.
+// Copy the original audio and video into a finalized file for upload.
+export async function finalizeRecording(bytes) {
+  const input=new Input({source:new BufferSource(bytes),formats:[MP4]});
+  let job,timer;
+  try {
+    if(!await input.getPrimaryVideoTrack()) throw Error('No video track');
+    const target=new BufferTarget();
+    const output=new Output({format:new Mp4OutputFormat({fastStart:'in-memory'}),target});
+    job=await Conversion.init({input,output,tracks:'all',showWarnings:false,copy:{mode:'forced'}});
+    if(!job.isValid||job.discardedTracks.length) throw Error('Unsupported recording format');
+    timer=setTimeout(()=>job.cancel().catch(()=>{}),15000);
+    await job.execute();
+    if(!target.buffer?.byteLength)throw Error('Empty recording');
+    const result=new Uint8Array(target.buffer);
+    const check=new Input({source:new BufferSource(result),formats:[MP4]});
+    try{
+      const seconds=await check.computeDuration();
+      if(!Number.isFinite(seconds)||seconds<=0||!await check.getPrimaryVideoTrack()||
+         (await check.getAudioTracks()).length!==(await input.getAudioTracks()).length||
+         Math.abs(seconds-await input.computeDuration())>.25)throw Error('Incomplete recording');
+      return result;
+    }finally{check.dispose();}
+  }finally{clearTimeout(timer);input.dispose();}
+}

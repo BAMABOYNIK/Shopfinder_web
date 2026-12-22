@@ -1,0 +1,4 @@
+[
+  "lib/app/modules/customer/customer_dashboard/home_reads.dart",
+  "test/home_reads_test.dart"
+]

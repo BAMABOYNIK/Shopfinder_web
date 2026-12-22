@@ -1,3 +1,4 @@
+import 'app/data/services/web_upload_check.dart';
 import 'app/data/services/announcement_service.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -24,43 +25,30 @@ import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  WebUploadCheck.beforeFirebase();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // Web App Check needs a reCAPTCHA site key registered for the website.
-  // Pass it at build/run time with:
-  // --dart-define=FIREBASE_APP_CHECK_WEB_KEY=your-site-key
-  const webAppCheckKey = String.fromEnvironment('FIREBASE_APP_CHECK_WEB_KEY');
-
   if (kIsWeb) {
-    if (webAppCheckKey.isNotEmpty) {
-      await FirebaseAppCheck.instance.activate(
-        webProvider: ReCaptchaV3Provider(webAppCheckKey),
-      );
-      await FirebaseAppCheck.instance.setTokenAutoRefreshEnabled(true);
-    }
+    await WebUploadCheck.startup();
   } else {
     await FirebaseAppCheck.instance.activate(
       androidProvider:
           kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
     );
     await FirebaseAppCheck.instance.setTokenAutoRefreshEnabled(true);
-
-    // Do not request notification permission automatically on Web. Browsers,
-    // especially iPhone Safari/PWA, require notification opt-in from a user
-    // gesture. Core web functionality must not depend on notifications.
-    await PushNotificationService.instance.initialize();
   }
 
-
-  await ProductDeepLinkService.initialize();
-
-  await Hive.initFlutter();
-  await HiveService.init();
+  // App Check is ready. Keep permission prompts sequential and wait for
+  // all initial links and local data before choosing a route.
   Get.put(FirestoreService());
-  Get.put(GlobalCategoriesService());
-  await Get.find<GlobalCategoriesService>().initialize();
-  Get.put(GlobalLocationService());
-  await Get.find<GlobalLocationService>().initialize();
+  final categories = Get.put(GlobalCategoriesService());
+  await Future.wait<void>([
+    categories.initialize(),
+    ProductDeepLinkService.initialize(),
+    if (!kIsWeb) PushNotificationService.instance.initialize(),
+    Hive.initFlutter().then((_) => HiveService.init()),
+  ]);
+  await Get.put(GlobalLocationService()).initialize();
 
   NotificationActions.instance.initialize();
   Announcements.instance.start();
@@ -88,16 +76,15 @@ class MonomartApp extends StatelessWidget {
   }
 }
 
-
 class MonomartScrollBehavior extends MaterialScrollBehavior {
   const MonomartScrollBehavior();
 
   @override
   Set<PointerDeviceKind> get dragDevices => {
-        ...super.dragDevices,
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.stylus,
-        PointerDeviceKind.trackpad,
-      };
+    ...super.dragDevices,
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.trackpad,
+  };
 }

@@ -1,7 +1,7 @@
 import 'package:shopfinder/app/data/services/shop_hours.dart';
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../data/services/shop_catalogue.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
@@ -31,6 +31,7 @@ class CustomersShopDetailsController extends GetxController {
   final isLoading = true.obs;
   final isShopOpen = false.obs;
   final nextOpenTime = "".obs;
+  StreamSubscription<bool>? _followSub;
   final isFollowing = false.obs;
   final isFollowBusy = false.obs;
 
@@ -61,8 +62,11 @@ class CustomersShopDetailsController extends GetxController {
 
   @override
   void onClose() {
+    _catalogue?.cancelled = true;
+    _searchDelay?.cancel();
     _collectionSub?.cancel();
     searchController.dispose();
+    _followSub?.cancel();
     super.onClose();
   }
 
@@ -129,7 +133,7 @@ class CustomersShopDetailsController extends GetxController {
       shop.value = shopData;
       isShopOpen.value = openAt(shopData.isOpen,shopData.weeklyTiming);
       totalCategories.value = shopData.shopCategories?.length ?? 0;
-      await _loadFollowState(shopData);
+      _observeFollowState(shopData);
       banners.assignAll(shopData.banners ?? const <String>[]);
       _watchCollections(shopId);
       // 3. Load Products using shopId
@@ -142,31 +146,64 @@ class CustomersShopDetailsController extends GetxController {
     }
   }
 
+  ShopCatalogue? _catalogue;
+  final featuredProducts = <ProductModel>[].obs;
+  final hasMoreProducts = false.obs;
+  final loadingProducts = false.obs;
+  final productsFailed = false.obs;
+  bool _searching = false;
+  Timer? _searchDelay;
+
+  void catalogueSearch(String value) {
+    _searchDelay?.cancel();
+    _searching = value.trim().isNotEmpty;
+    if (_searching) {
+      _searchDelay = Timer(const Duration(milliseconds: 300), () {
+        if (hasMoreProducts.value) unawaited(loadMoreProducts());
+      });
+    }
+  }
+
   Future<void> _loadProducts(String shopId) async {
+    _catalogue?.cancelled = true;
+    _catalogue = ShopCatalogue.firestore(shopId);
+    recentProducts.clear();
+    featuredProducts.clear();
+    totalProducts.value = 0;
+    activeProducts.value = 0;
+    outOfStock.value = 0;
+    hasMoreProducts.value = true;
+    loadingProducts.value = false;
+    await loadMoreProducts();
+  }
+
+  Future<void> loadMoreProducts() async {
+    final page = _catalogue;
+    if (page == null || page.cancelled || loadingProducts.value || !page.more) return;
+    loadingProducts.value = true;
+    productsFailed.value = false;
+    bool scan() => page.needsFullScan || _searching || selectedCollectionId.value.isNotEmpty;
     try {
-      // Load the complete catalogue for this shop. The customer shop page
-      // needs every product so Newly Known / Recommended / Trending / Premium
-      // sections and the All Products grid cannot silently miss older items.
-      final allSnapshot = await FirebaseFirestore.instance
-          .collection('products')
-          .where('shopId', isEqualTo: shopId)
-          .orderBy('createdAt', descending: true)
-          .get();
-
-      final products = allSnapshot.docs
-          .map((doc) => ProductModel.fromMap(doc.data()))
-          .where((p) => p.isDeleted != true)
-          .toList();
-
-      recentProducts.assignAll(products);
-
-      totalProducts.value = products.length;
-      activeProducts.value = products
-          .where((p) => p.generalAttributes?['inStock'] == true)
-          .length;
-      outOfStock.value = totalProducts.value - activeProducts.value;
-    } catch (e) {
-      debugPrint("Products load error: $e");
+      do {
+        await page.next(scanning: scan());
+        if (page.cancelled) return;
+        recentProducts.assignAll(page.items);
+        featuredProducts.assignAll(page.featured);
+        hasMoreProducts.value = page.more;
+        final summary = page.summary;
+        if (summary != null) {
+          totalProducts.value = summary.total;
+          activeProducts.value = summary.inStock;
+          outOfStock.value = summary.total - summary.inStock;
+        }
+      } while (page.more && scan());
+    } catch (error) {
+      if (!page.cancelled) {
+        productsFailed.value = true;
+        debugPrint('Shop catalogue load failed: ${error.runtimeType}');
+      }
+    } finally {
+      if (!page.cancelled) loadingProducts.value = false;
     }
   }
 
@@ -261,6 +298,7 @@ class CustomersShopDetailsController extends GetxController {
 
   void selectCollection(String? collectionId) {
     selectedCollectionId.value = collectionId ?? '';
+    if (selectedCollectionId.value.isNotEmpty) unawaited(loadMoreProducts());
     selectedSubCollectionId.value = '';
     selectedThirdCollectionId.value = '';
   }
@@ -386,14 +424,23 @@ class CustomersShopDetailsController extends GetxController {
     return current.ownerId != uid;
   }
 
-  Future<void> _loadFollowState(ShopModel shopData) async {
+  void _observeFollowState(ShopModel shopData) {
+    if (isClosed) return;
+    _followSub?.cancel();
+    isFollowing.value = false;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     final id = shopData.shopId;
     if (uid == null || id.isEmpty || shopData.ownerId == uid) {
       isFollowing.value = false;
       return;
     }
-    isFollowing.value = await _engagement.isFollowingShop(id);
+    try {
+      _followSub = _engagement.watchFollowingShop(id).listen((following) {
+        if (!isClosed && shop.value?.shopId == id) isFollowing.value = following;
+      }, onError: (Object error) => debugPrint('Follow status unavailable: ${error.runtimeType}'));
+    } catch (error) {
+      debugPrint('Follow status unavailable: ${error.runtimeType}');
+    }
   }
 
   Future<void> toggleFollow() async {
@@ -418,7 +465,7 @@ class CustomersShopDetailsController extends GetxController {
         isFollowing.value = true;
       }
     } catch (e) {
-      Get.snackbar('Unable to update follow', e.toString());
+      Get.snackbar('Unable to update follow', 'Check your connection and sign-in, then try again.');
     } finally {
       isFollowBusy.value = false;
     }

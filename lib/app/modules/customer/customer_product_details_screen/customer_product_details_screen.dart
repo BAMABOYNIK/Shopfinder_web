@@ -1,7 +1,8 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 
 
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shimmer/shimmer.dart';
@@ -827,7 +828,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -1890,7 +1891,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -2998,7 +2999,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -4351,7 +4352,7 @@ class _CustomerProductDetailsScreenState
 
 /*
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -5660,7 +5661,7 @@ class _CustomerProductDetailsScreenState
 
 
 
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -6925,7 +6926,7 @@ class _CustomerProductDetailsScreenState
 
 
 
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shimmer/shimmer.dart';
@@ -7751,7 +7752,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -8814,7 +8815,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -9922,7 +9923,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -11275,7 +11276,7 @@ class _CustomerProductDetailsScreenState
 
 /*
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -12584,7 +12585,7 @@ class _CustomerProductDetailsScreenState
 
 
 
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -14156,7 +14157,7 @@ class _CustomerProductDetailsScreenState
 
 
 
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shimmer/shimmer.dart';
@@ -14982,7 +14983,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -16045,7 +16046,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -17153,7 +17154,7 @@ class CustomerProductDetailsScreen extends StatelessWidget {
 
 /*
 // lib/app/modules/product_details/customer_product_details_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -18506,7 +18507,7 @@ class _CustomerProductDetailsScreenState
 
 /*
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -19817,7 +19818,7 @@ class _CustomerProductDetailsScreenState
 
 import 'dart:math';
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -19836,6 +19837,10 @@ import '../customer_widgets/ProductCardCompact.dart';
 import '../customer_widgets/_AttributeSection.dart';
 import '../customer_widgets/wishlist_heart_button.dart';
 import 'customer_product_details_controller.dart';
+
+import '../resource_pages.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, DocumentSnapshot;
+import '../../../data/services/customer_catalog_visibility.dart';
 
 class CustomerProductDetailsScreen extends StatefulWidget {
   final ProductModel product;
@@ -19866,12 +19871,7 @@ class _CustomerProductDetailsScreenState
   final ValueNotifier<int> _selectedDetailsTab = ValueNotifier<int>(0);
   late final String _controllerTag;
   late final CustomerProductDetailsController _controller;
-  late final Future<Map<String, List<ProductModel>>>
-      _collectionRecommendationsFuture;
-  late final Future<List<ProductModel>> _nearbyRecommendationsFuture;
-  int _similarVisibleCount = 10;
-  int _moreVisibleCount = 10;
-  int _nearbyVisibleCount = 10;
+  late final Future<ShopModel?> _shopHeader = FirestoreService().getShop(product.shopId!);
 
   @override
   void initState() {
@@ -19881,9 +19881,6 @@ class _CustomerProductDetailsScreenState
       CustomerProductDetailsController(product: product),
       tag: _controllerTag,
     );
-    _collectionRecommendationsFuture =
-        _loadCollectionAwareRecommendations(product);
-    _nearbyRecommendationsFuture = _loadNearbySimilarProducts(product);
   }
 
   @override
@@ -19917,7 +19914,7 @@ class _CustomerProductDetailsScreenState
                     const SizedBox(height: 4),
                     if (product.shopId != null && product.shopId!.isNotEmpty)
                       FutureBuilder<ShopModel?>(
-                        future: FirestoreService().getShop(product.shopId!),
+                        future: _shopHeader,
                         builder: (context, snapshot) {
                           if (snapshot.connectionState ==
                               ConnectionState.waiting) {
@@ -20546,50 +20543,6 @@ class _CustomerProductDetailsScreenState
     );
   }
 
-  Future<Map<String, List<ProductModel>>> _loadCollectionAwareRecommendations(
-    ProductModel currentProduct,
-  ) async {
-    final shopId = currentProduct.shopId?.trim() ?? '';
-    if (shopId.isEmpty) {
-      return <String, List<ProductModel>>{
-        'similar': <ProductModel>[],
-        'more': <ProductModel>[],
-      };
-    }
-
-    final allProducts = await FirestoreService().getCustomerProductsByShop(shopId);
-    final candidates = allProducts
-        .where(
-          (item) =>
-              item.productId != currentProduct.productId &&
-              !(item.isDeleted ?? false),
-        )
-        .toList();
-
-    final hasCollection = _deepestCollectionId(currentProduct).isNotEmpty;
-    final similar = hasCollection
-        ? candidates
-            .where((item) => _isInExactCollection(item, currentProduct))
-            .toList()
-        : <ProductModel>[];
-
-    final more = candidates.where((item) {
-      if (!_isInImmediateParentScope(item, currentProduct)) return false;
-      // Keep the two carousels useful instead of showing the same products in
-      // both. "More from this shop" therefore favors the siblings/direct
-      // products from the immediate parent scope.
-      return !_isInExactCollection(item, currentProduct);
-    }).toList();
-
-    _shuffleRecommendationList(similar, 41);
-    _shuffleRecommendationList(more, 97);
-
-    return <String, List<ProductModel>>{
-      'similar': similar,
-      'more': more,
-    };
-  }
-
   String _cleanCollectionId(String? value) => value?.trim() ?? '';
 
   String _deepestCollectionId(ProductModel item) {
@@ -20657,84 +20610,76 @@ class _CustomerProductDetailsScreenState
     items.shuffle(Random(seed));
   }
 
-  Widget _buildCollectionAwareShopSections(ProductModel currentProduct) {
-    return FutureBuilder<Map<String, List<ProductModel>>>(
-      future: _collectionRecommendationsFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_deepestCollectionId(currentProduct).isNotEmpty) ...[
-                _premiumSectionTitle(
-                  title: 'Similar in Shop',
-                  subtitle: 'More products from the same collection',
-                ),
-                const SizedBox(height: 10),
-                _buildHorizontalProductsShimmer(),
-                const SizedBox(height: 18),
-              ],
-              _premiumSectionTitle(
-                title: 'More from this Shop',
-                subtitle: 'Random picks from the collection above',
-              ),
-              const SizedBox(height: 10),
-              _buildHorizontalProductsShimmer(),
-            ],
-          );
+  Widget _buildCollectionAwareShopSections(ProductModel current) =>
+    _suggestions(current,false);
+  Widget _buildNearbyProductsSection(ProductModel current) =>
+    _suggestions(current,true);
+
+  Widget _suggestions(ProductModel current,bool nearby) {
+    final hasCollection=_deepestCollectionId(current).isNotEmpty;
+    bool similar(ProductModel p)=>hasCollection && _isInExactCollection(p,current);
+    return Suggestions<ProductModel,DocumentSnapshot<Map<String,dynamic>>>(
+      key:ValueKey((current.productId,nearby)),
+      identity:(p)=>p.productId,
+      action: nearby?'Load more nearby suggestions':'Load more from this shop',
+      loading:()=>_buildHorizontalProductsShimmer(),
+      fetch:(after,size) async {
+        final service=FirestoreService();
+        final shop=current.shopId?.trim()??'';
+        final category=current.categoryId?.trim()??'';
+        const empty=<ProductModel>[];
+        if(shop.isEmpty || (nearby && category.isEmpty))return (items:empty,next:null);
+        GlobalLocationService? location;
+        if(nearby){
+          if(!Get.isRegistered<GlobalLocationService>())return (items:empty,next:null);
+          location=Get.find<GlobalLocationService>();
+          if(location.latitude.value==0 || location.longitude.value==0)return (items:empty,next:null);
+        }else if(!await service.hasActiveCustomerRecharge(shop)){
+          return (items:empty,next:null);
         }
-
-        if (snapshot.hasError) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Text('Unable to load more products from this shop.'),
-          );
+        if(!mounted)return (items:empty,next:null);
+        var q=FirebaseFirestore.instance.collection('products')
+           .where(nearby?'categoryId':'shopId',isEqualTo:nearby?category:shop);
+        if(after!=null)q=q.startAfterDocument(after);
+        final docs=(await q.limit(size).get()).docs;
+        final next=docs.length==size?docs.last:null;
+        if(!mounted)return (items:empty,next:null);
+        final candidates=docs.where((d)=>d.id!=current.productId &&
+            d.data()['is_deleted']!=true && d.data()['isDeleted']!=true)
+          .map((d)=>ProductModel.fromMap({...d.data(),'productId':d.id}))
+          .where((p)=>p.isDeleted!=true).toList();
+        if(location==null){
+          final same=candidates.where(similar).toList();
+          final more=candidates.where((p)=>_isInImmediateParentScope(p,current) &&
+             !_isInExactCollection(p,current)).toList();
+          _shuffleRecommendationList(same,41);
+          _shuffleRecommendationList(more,97);
+          return (items:[...same,...more],next:next);
         }
-
-        final data = snapshot.data ?? const <String, List<ProductModel>>{};
-        final similar = data['similar'] ?? const <ProductModel>[];
-        final more = data['more'] ?? const <ProductModel>[];
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_deepestCollectionId(currentProduct).isNotEmpty) ...[
-              _buildRecommendationSection(
-                title: 'Similar in Shop',
-                subtitle: 'More products from the same collection',
-                products: similar,
-                visibleCount: _similarVisibleCount,
-                emptyMessage: 'No other products in this collection yet.',
-                onLoadMore: similar.length > _similarVisibleCount
-                    ? () => setState(() {
-                          _similarVisibleCount = min(
-                            _similarVisibleCount + 10,
-                            similar.length,
-                          );
-                        })
-                    : null,
-              ),
-              const SizedBox(height: 18),
-            ],
-            _buildRecommendationSection(
-              title: 'More from this Shop',
-              subtitle: _moreSectionSubtitle(currentProduct),
-              products: more,
-              visibleCount: _moreVisibleCount,
-              emptyMessage: 'No more products are available in this section.',
-              onLoadMore: more.length > _moreVisibleCount
-                  ? () => setState(() {
-                        _moreVisibleCount = min(
-                          _moreVisibleCount + 10,
-                          more.length,
-                        );
-                      })
-                  : null,
-            ),
-          ],
-        );
+        final others=candidates.where((p)=>(p.shopId??'').trim().isNotEmpty &&
+          p.shopId!.trim()!=shop).toList();
+        final shops=await service.getCustomerShopsByIds(others.map((p)=>p.shopId!.trim()).toSet());
+        final byId={for(final s in shops)s.shopId:s};
+        final ranked=ProductSimilarityService.instance.rankSimilarNearby(
+          reference:current,candidates:CustomerCatalogVisibility.filter(others,byId),
+          shopsById:byId,userLatitude:location.latitude.value,
+          userLongitude:location.longitude.value,maxDistanceKm:location.radius.value);
+        return (items:ranked,next:next);
       },
-    );
+      content:(products,more){
+        Widget section(String title,String subtitle,List<ProductModel> rows)=>
+          _buildRecommendationSection(title:title,subtitle:subtitle,
+          products:rows,
+          emptyMessage:more?'No matches in the products checked so far.':'No matching products found.');
+        if(nearby)return section('Similar Products Nearby','Related products from other nearby shops',products);
+        return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(hasCollection)...[
+            section('Similar in Shop','More products from the same collection',products.where(similar).toList()),
+            const SizedBox(height:18),
+          ],
+          section('More from this Shop',_moreSectionSubtitle(current),products.where((p)=>!similar(p)).toList()),
+        ]);
+      });
   }
 
   String _moreSectionSubtitle(ProductModel currentProduct) {
@@ -20749,11 +20694,11 @@ class _CustomerProductDetailsScreenState
     required String title,
     required String subtitle,
     required List<ProductModel> products,
-    required int visibleCount,
+
     required String emptyMessage,
-    required VoidCallback? onLoadMore,
+
   }) {
-    final count = min(visibleCount, products.length);
+    final count = products.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -20787,129 +20732,8 @@ class _CustomerProductDetailsScreenState
               },
             ),
           ),
-          if (onLoadMore != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-              child: Align(
-                alignment: Alignment.center,
-                child: OutlinedButton.icon(
-                  onPressed: onLoadMore,
-                  icon: const Icon(Icons.expand_more_rounded, size: 18),
-                  label: Text(
-                    'Load more (${products.length - count} left)',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _accent,
-                    side: BorderSide(color: _accent.withOpacity(0.35)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ],
-    );
-  }
-
-  Future<List<ProductModel>> _loadNearbySimilarProducts(
-    ProductModel currentProduct,
-  ) async {
-    final categoryId = currentProduct.categoryId?.trim() ?? '';
-    final currentShopId = currentProduct.shopId?.trim() ?? '';
-    if (categoryId.isEmpty || currentShopId.isEmpty) {
-      return const <ProductModel>[];
-    }
-
-    final firestore = FirestoreService();
-    final candidates = (await firestore.getCustomerProductsByCategory(categoryId))
-        .where(
-          (candidate) =>
-              candidate.productId != currentProduct.productId &&
-              candidate.isDeleted != true &&
-              (candidate.shopId?.trim() ?? '').isNotEmpty &&
-              candidate.shopId?.trim() != currentShopId,
-        )
-        .toList();
-
-    if (candidates.isEmpty) return const <ProductModel>[];
-
-    final shopIds = candidates
-        .map((candidate) => candidate.shopId?.trim() ?? '')
-        .where((id) => id.isNotEmpty)
-        .toSet();
-    final shops = await firestore.getShopsByIds(shopIds);
-    final shopsById = <String, ShopModel>{
-      for (final shop in shops)
-        if (shop.shopId.isNotEmpty && shop.isDeleted != true) shop.shopId: shop,
-    };
-
-    if (!Get.isRegistered<GlobalLocationService>()) {
-      return const <ProductModel>[];
-    }
-    final location = Get.find<GlobalLocationService>();
-    if (location.latitude.value == 0 || location.longitude.value == 0) {
-      return const <ProductModel>[];
-    }
-
-    return ProductSimilarityService.instance.rankSimilarNearby(
-      reference: currentProduct,
-      candidates: candidates,
-      shopsById: shopsById,
-      userLatitude: location.latitude.value,
-      userLongitude: location.longitude.value,
-      maxDistanceKm: location.radius.value,
-    );
-  }
-
-  Widget _buildNearbyProductsSection(ProductModel currentProduct) {
-    return FutureBuilder<List<ProductModel>>(
-      future: _nearbyRecommendationsFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _premiumSectionTitle(
-                title: 'Similar Products Nearby',
-                subtitle: 'Related products from other nearby shops',
-              ),
-              const SizedBox(height: 10),
-              _buildHorizontalProductsShimmer(),
-            ],
-          );
-        }
-
-        if (snapshot.hasError) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Text('Unable to load similar nearby products right now.'),
-          );
-        }
-
-        final products = snapshot.data ?? const <ProductModel>[];
-        return _buildRecommendationSection(
-          title: 'Similar Products Nearby',
-          subtitle: 'Related products from other nearby shops',
-          products: products,
-          visibleCount: _nearbyVisibleCount,
-          emptyMessage: 'No sufficiently similar products were found nearby.',
-          onLoadMore: products.length > _nearbyVisibleCount
-              ? () => setState(() {
-                    _nearbyVisibleCount = min(
-                      _nearbyVisibleCount + 10,
-                      products.length,
-                    );
-                  })
-              : null,
-        );
-      },
     );
   }
 

@@ -1,5 +1,6 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 // Reusable Shop Details Bottom Sheet
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 
 import '../app/data/models/shop_model.dart';

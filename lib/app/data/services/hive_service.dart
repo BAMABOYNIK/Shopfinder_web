@@ -19,9 +19,12 @@ class HiveService {
   static const String rememberedEmailKey = "remembered_login_email";
 
   static Future<void> init() async {
-    final app = await Hive.openBox(appBox);
-    final customer = await Hive.openBox(customerBox);
-    final shopkeeper = await Hive.openBox(shopkeeperBox);
+    final boxes = await Future.wait([
+      Hive.openBox(appBox),
+      Hive.openBox(customerBox),
+      Hive.openBox(shopkeeperBox),
+    ]);
+    final app = boxes[0], customer = boxes[1], shopkeeper = boxes[2];
 
     // Migrate only a remembered email from older versions, then permanently
     // remove any locally stored plaintext passwords.

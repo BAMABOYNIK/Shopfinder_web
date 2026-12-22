@@ -1,3 +1,4 @@
+import '../resource_pages.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'dart:async';
 
@@ -65,28 +66,33 @@ class ReferralServicesController extends GetxController {
     referralCode ??= ''.obs;
     referralLink ??= ''.obs;
     referralCode!.value = valid ? code : '';
-    referralLink!.value = valid
-        ? '${AppBranding.appBaseUrl}/register?ref_code=${Uri.encodeQueryComponent(code)}'
-        : '';
+    referralLink!.value =
+        valid
+            ? '${AppBranding.appBaseUrl}/register?ref_code=${Uri.encodeQueryComponent(code)}'
+            : '';
   }
 
   void _updateCardIdentity({Map<String, dynamic>? userData}) {
     final user = UserGlobal.instance;
     final name = [
-      userData?['fullName']?.toString(),
-      userData?['username']?.toString(),
-      user.fullName,
-      user.username,
-      FirebaseAuth.instance.currentUser?.displayName,
-    ].whereType<String>().map((value) => value.trim()).firstWhere(
-      (value) => value.isNotEmpty && value.toLowerCase() != 'null',
-      orElse: () => '${AppBranding.name} User',
-    );
+          userData?['fullName']?.toString(),
+          userData?['username']?.toString(),
+          user.fullName,
+          user.username,
+          FirebaseAuth.instance.currentUser?.displayName,
+        ]
+        .whereType<String>()
+        .map((value) => value.trim())
+        .firstWhere(
+          (value) => value.isNotEmpty && value.toLowerCase() != 'null',
+          orElse: () => '${AppBranding.name} User',
+        );
 
     // The Firestore users document takes precedence over a cached shopId.
-    final shopId = userData != null && userData.containsKey('shopId')
-        ? (userData['shopId'] ?? '').toString().trim()
-        : (user.shopId ?? '').trim();
+    final shopId =
+        userData != null && userData.containsKey('shopId')
+            ? (userData['shopId'] ?? '').toString().trim()
+            : (user.shopId ?? '').trim();
 
     if (shopId.isEmpty) {
       _activeCardShopId = '';
@@ -107,17 +113,19 @@ class ReferralServicesController extends GetxController {
 
   Future<void> _loadCardShopName(String shopId) async {
     try {
-      final doc = await FirebaseFirestore.instance
-          .collection('shops')
-          .doc(shopId)
-          .get();
+      final doc =
+          await FirebaseFirestore.instance
+              .collection('shops')
+              .doc(shopId)
+              .get();
       if (isClosed || _activeCardShopId != shopId) return;
       final data = doc.data();
       final actualName = (data?['shopName'] ?? '').toString().trim();
       final ownerId = (data?['ownerId'] ?? '').toString().trim();
       // Check that the referenced shop actually exists and belongs to this
       // account when the shop document contains an owner ID.
-      if (doc.exists && actualName.isNotEmpty &&
+      if (doc.exists &&
+          actualName.isNotEmpty &&
           (ownerId.isEmpty || ownerId == currentUserUid)) {
         referralHasShop.value = true;
         referralCardName.value = actualName;
@@ -129,11 +137,12 @@ class ReferralServicesController extends GetxController {
 
   void _setupFirebaseListeners() {
     // Wallet
-    FirebaseFirestore.instance
+    _wallet = FirebaseFirestore.instance
         .collection('users')
         .doc(currentUserUid)
         .snapshots()
         .listen((snapshot) {
+          if (isClosed) return;
           if (snapshot.exists) {
             final data = snapshot.data()!;
             _updateCardIdentity(userData: data);
@@ -149,38 +158,82 @@ class ReferralServicesController extends GetxController {
           }
         });
 
-    // Referral History (🔥 ONLY ONE FIRESTORE CALL)
-    FirebaseFirestore.instance
-        .collection('referralEarnings')
-        .where('referrerUid', isEqualTo: currentUserUid)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .listen((snapshot) {
-          final list =
-              snapshot.docs
-                  .map((doc) => ReferralEarning.fromFirestore(doc))
-                  .toList();
+    _startHistory();
+  }
 
-          referralHistory.assignAll(list);
+  final historyBusy = true.obs, historyError = false.obs, hasOlder = false.obs;
+  HistoryWindow<QueryDocumentSnapshot<Map<String, dynamic>>>? _earnings,
+      _redeems;
+  StreamSubscription? _wallet;
+  void _startHistory() {
+    historyError.value = false;
+    historyBusy.value = true;
+    HistoryWindow<QueryDocumentSnapshot<Map<String, dynamic>>> make(
+      String table,
+      String field,
+      String date,
+    ) {
+      final base = FirebaseFirestore.instance
+          .collection(table)
+          .where(field, isEqualTo: currentUserUid)
+          .orderBy(date, descending: true);
+      return HistoryWindow<QueryDocumentSnapshot<Map<String, dynamic>>>(
+        (after, n) => (after == null ? base : base.startAfterDocument(after))
+            .limit(n)
+            .snapshots(includeMetadataChanges: true)
+            .map(
+              (s) => (
+                rows: s.docs,
+                confirmed:
+                    !s.metadata.isFromCache && !s.metadata.hasPendingWrites,
+              ),
+            ),
+        (doc) => (doc.id, doc.data()[date]),
+        _syncHistory,
+        () {
+          if (!isClosed) historyError.value = true;
+        },
+      );
+    }
 
-          // ✅ Important for search
-          filteredReferralHistory.assignAll(list);
-          _mergeHistory();
-        });
+    _earnings = make('referralEarnings', 'referrerUid', 'createdAt');
+    _redeems = make('redeemRequests', 'userUid', 'requestedAt');
+    _earnings!.request(visibleItemsCount.value);
+    _redeems!.request(visibleItemsCount.value);
+  }
 
-    // Redeem History
-    FirebaseFirestore.instance
-        .collection('redeemRequests')
-        .where('userUid', isEqualTo: currentUserUid)
-        .orderBy('requestedAt', descending: true)
-        .snapshots()
-        .listen((snapshot) {
-          redeemHistory.value =
-              snapshot.docs
-                  .map((doc) => RedeemRequestModel.fromFirestore(doc))
-                  .toList();
-          _mergeHistory();
-        });
+  void _syncHistory() {
+    if (isClosed) return;
+    final a = _earnings!, b = _redeems!;
+    try {
+      referralHistory.assignAll(
+        a.rows.map((doc) => ReferralEarning.fromFirestore(doc)),
+      );
+      filteredReferralHistory.assignAll(referralHistory);
+      redeemHistory.assignAll(
+        b.rows.map((doc) => RedeemRequestModel.fromFirestore(doc)),
+      );
+      _mergeHistory();
+      historyBusy.value = a.busy || b.busy;
+      hasOlder.value =
+          a.more || b.more || combinedHistory.length > visibleItemsCount.value;
+    } catch (_) {
+      historyError.value = true;
+    }
+  }
+
+  void nextHistory() {
+    if (historyError.value) {
+      _earnings?.close();
+      _redeems?.close();
+      _startHistory();
+      return;
+    }
+    if (historyBusy.value) return;
+    visibleItemsCount.value += 10;
+    _earnings!.request(visibleItemsCount.value);
+    _redeems!.request(visibleItemsCount.value);
+    _syncHistory();
   }
 
   // 🔍 Search (LOCAL ONLY)
@@ -254,7 +307,9 @@ class ReferralServicesController extends GetxController {
 
   @override
   void onClose() {
-    // TODO: implement onClose
+    _wallet?.cancel();
+    _earnings?.close();
+    _redeems?.close();
     _debounce?.cancel();
     super.onClose();
   }

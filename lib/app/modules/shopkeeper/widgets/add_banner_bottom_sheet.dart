@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 // lib/customer_widgets/add_banner_bottom_sheet.dart
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -244,7 +245,7 @@ class AddBannerBottomSheet {
                           if (urlController.text.isNotEmpty)
                             ClipRRect(
                               borderRadius: BorderRadius.circular(16),
-                              child: Image.network(
+                              child: StableNetworkImage(
                                 urlController.text.trim(),
                                 height: 150,
                                 fit: BoxFit.cover,

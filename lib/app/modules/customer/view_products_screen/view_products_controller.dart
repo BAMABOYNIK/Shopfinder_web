@@ -108,7 +108,7 @@ class ViewProductsController extends GetxController {
             : Get.put(DiscoveryConfigurationService(), permanent: true);
     unawaited(_initializeConfigurationAndProducts());
 
-    everAll([
+    _filters = everAll([
       searchQuery,
       selectedCategoryIds,
       showPremiumOnly,
@@ -117,7 +117,7 @@ class ViewProductsController extends GetxController {
       advancedFilters,
     ], (_) => _applyFilters());
 
-    everAll([
+    _location = everAll([
       locationService.latitude,
       locationService.longitude,
       locationService.radius,
@@ -1024,8 +1024,11 @@ class ViewProductsController extends GetxController {
 
   double _toRadians(double degrees) => degrees * math.pi / 180;
 
+  Worker? _filters, _location;
   @override
   void onClose() {
+    _filters?.dispose();
+    _location?.dispose();
     _rechargeVisibilityTimer?.cancel();
     searchController.dispose();
     super.onClose();

@@ -1,4 +1,6 @@
-/*import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shopfinder/app/widgets/shop_product_grid.dart';
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -1203,7 +1205,7 @@ class _TabsHeaderDelegate extends SliverPersistentHeaderDelegate {
 
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -1277,6 +1279,7 @@ class _CustomersShopDetailsScreenState
   }
 
   void _onSearchChanged(String value) {
+    controller.catalogueSearch(value);
     setState(() {
       _query = value.trim().toLowerCase();
       _selectedTab = 0;
@@ -1302,6 +1305,7 @@ class _CustomersShopDetailsScreenState
   void _closeSearch() {
     _searchFocus.unfocus();
     _search.clear();
+    controller.catalogueSearch('');
 
     setState(() {
       _searchOpen = false;
@@ -1471,7 +1475,7 @@ class _CustomersShopDetailsScreenState
         return [SliverToBoxAdapter(child: _buildReviewsSection())];
       default:
         if (_query.isNotEmpty) {
-          return [SliverToBoxAdapter(child: _buildAllProducts())];
+          return [_buildAllProducts()];
         }
 
         return [
@@ -1485,7 +1489,7 @@ class _CustomersShopDetailsScreenState
               ),
             ),
           SliverToBoxAdapter(child: _buildDiscoveryCategoryProducts()),
-          SliverToBoxAdapter(child: _buildAllProducts()),
+          _buildAllProducts(),
         ];
     }
   }
@@ -1749,7 +1753,7 @@ class _CustomersShopDetailsScreenState
 
   Widget _buildDiscoveryCategoryProducts() {
     return Obx(() {
-      final active = controller.recentProducts
+      final active = controller.featuredProducts
           .where((product) => product.isDeleted != true)
           .toList();
 
@@ -1868,6 +1872,11 @@ class _CustomersShopDetailsScreenState
       }).toList()
           : controller.filterBySelectedCollection(controller.recentProducts);
 
+      final partial = controller.hasMoreProducts.value;
+      final failed = controller.productsFailed.value;
+      final busy = controller.loadingProducts.value;
+      final filtered = searching || controller.selectedCollectionId.value.isNotEmpty;
+      final count = filtered ? products.length : controller.totalProducts.value;
       final roots = controller.rootCollections;
       final root = controller.selectedRootCollection;
       final subs = controller.selectedSubCollections;
@@ -1875,9 +1884,9 @@ class _CustomersShopDetailsScreenState
       final thirds = controller.selectedThirdCollections;
       final selectedLabel = controller.selectedCollectionLabel;
 
-      return Container(
+      final header = Container(
         color: Colors.white,
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1934,7 +1943,9 @@ class _CustomersShopDetailsScreenState
                   ),
                 ),
                 Text(
-                  '${products.length} product${products.length == 1 ? '' : 's'}',
+                  partial && (filtered || count == 0)
+                      ? '${products.length} found so far'
+                      : '$count product${count == 1 ? '' : 's'}',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -1944,7 +1955,7 @@ class _CustomersShopDetailsScreenState
               ],
             ),
             const SizedBox(height: 14),
-            if (products.isEmpty)
+            if (products.isEmpty && !partial)
               Container(
                 height: 120,
                 alignment: Alignment.center,
@@ -1963,29 +1974,44 @@ class _CustomersShopDetailsScreenState
                   style: const TextStyle(color: _muted),
                 ),
               )
-            else
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                itemCount: products.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: .78,
-                ),
-                itemBuilder: (_, index) {
-                  final product = products[index];
-                  return customerShopDetailProductCard(
-                    product,
-                    badgeLabel: _primaryDiscoveryLabel(product),
-                  );
-                },
-              ),
           ],
         ),
       );
+      return SliverMainAxisGroup(slivers: [
+        SliverToBoxAdapter(child: header),
+        if (products.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            sliver: ShopProductGrid(
+              count: products.length,
+              onNext: partial && !filtered && !busy && !failed
+                  ? controller.loadMoreProducts
+                  : null,
+              buildProduct: (_, index) {
+                final product = products[index];
+                return customerShopDetailProductCard(
+                  product,
+                  badgeLabel: _primaryDiscoveryLabel(product),
+                );
+              },
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 28),
+            child: Center(
+              child: failed
+                  ? TextButton(
+                      onPressed: controller.loadMoreProducts,
+                      child: const Text('Retry loading products'),
+                    )
+                  : busy || (filtered && partial)
+                      ? const CircularProgressIndicator()
+                      : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ]);
     });
   }
 

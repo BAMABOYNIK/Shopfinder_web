@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shopfinder/app/modules/new/product_manage_view.dart';
@@ -1122,7 +1123,7 @@ class _SyncedScrollBodyState extends State<_SyncedScrollBody> {
     }
 
     return ClipOval(
-      child: Image.network(
+      child: StableNetworkImage(
         imageUrl,
         width: 45,
         height: 45,

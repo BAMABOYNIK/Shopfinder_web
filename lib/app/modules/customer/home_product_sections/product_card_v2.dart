@@ -1,4 +1,5 @@
-/*import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -248,7 +249,7 @@ class _Badge extends StatelessWidget {
 }*/
 
 /// New card
-/*import 'package:cached_network_image/cached_network_image.dart';
+/*
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -793,13 +794,13 @@ class _ProductCardV2State extends State<ProductCardV2> {
 }
 */
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../data/models/product_model.dart';
 import '../../../data/models/shop_model.dart';
-import '../../../data/services/customer_engagement_service.dart';
+import '../customer_widgets/wishlist_heart_button.dart';
 import '../../../routes/app_routes.dart';
 import '../../../widgets/product_video_preview_button.dart';
 
@@ -820,49 +821,8 @@ class ProductCardV2 extends StatefulWidget {
 }
 
 class _ProductCardV2State extends State<ProductCardV2> {
-  final CustomerEngagementService _engagement =
-      CustomerEngagementService.instance;
-
-  bool _wishlisted = false;
-  bool _wishlistLoading = false;
-
   ProductModel get product => widget.product;
   double? get distanceKm => widget.distanceKm;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadWishlistState();
-  }
-
-  @override
-  void didUpdateWidget(covariant ProductCardV2 oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Grid/List children can reuse the same State object for a different
-    // product. Refresh the heart whenever that happens.
-    if (oldWidget.product.productId != widget.product.productId) {
-      _wishlisted = false;
-      _wishlistLoading = false;
-      _loadWishlistState();
-    }
-  }
-
-  Future<void> _loadWishlistState() async {
-    final productId = product.productId;
-    if (productId.trim().isEmpty) return;
-
-    try {
-      final value = await _engagement.isWishlisted(productId);
-      if (!mounted || product.productId != productId) return;
-      setState(() => _wishlisted = value);
-    } catch (_) {
-      // Leave the current visual state unchanged on a transient read failure.
-    }
-  }
-
-  // ============================================================
-  // HELPERS
-  // ============================================================
 
   num _number(String key) {
     final value = product.generalAttributes?[key];
@@ -887,46 +847,6 @@ class _ProductCardV2State extends State<ProductCardV2> {
 
     return value.toStringAsFixed(2);
   }
-
-  Future<void> _toggleWishlist() async {
-    if (_wishlistLoading) return;
-
-    final previousState = _wishlisted;
-    final optimisticState = !previousState;
-
-    // Change the heart immediately. If Firestore rejects the action we roll it
-    // back below, so the first tap always feels responsive.
-    setState(() {
-      _wishlistLoading = true;
-      _wishlisted = optimisticState;
-    });
-
-    try {
-      final saved = await _engagement.toggleWishlist(product);
-      if (!mounted) return;
-
-      if (_wishlisted != saved) {
-        setState(() => _wishlisted = saved);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _wishlisted = previousState);
-      }
-      Get.snackbar(
-        'Wishlist',
-        e.toString(),
-        snackPosition: SnackPosition.BOTTOM,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _wishlistLoading = false);
-      }
-    }
-  }
-
-  // ============================================================
-  // BUILD
-  // ============================================================
 
   @override
   Widget build(BuildContext context) {
@@ -1030,33 +950,7 @@ class _ProductCardV2State extends State<ProductCardV2> {
                     Positioned(
                       top: product.hasVideo ? 40.0 : 7.0,
                       right: 7,
-                      child: Material(
-                        color: Colors.white.withOpacity(.90),
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: _wishlistLoading
-                              ? null
-                              : _toggleWishlist,
-                          child: Container(
-                            width: 31,
-                            height: 31,
-                            alignment: Alignment.center,
-                            // Keep showing the heart while the Firestore write
-                            // is in flight. `_wishlisted` is changed optimistically
-                            // before the await, so the first tap is visible at once.
-                            child: Icon(
-                              _wishlisted
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              size: 21,
-                              color: _wishlisted
-                                  ? Colors.red
-                                  : Colors.grey.shade600,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: WishlistHeartButton(product: product, size: 31),
                     ),
 
                     // ====================================================

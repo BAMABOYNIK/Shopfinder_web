@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,6 @@ import 'package:geolocator/geolocator.dart' as geo;
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:location/location.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../data/models/shop_model.dart';
 import '../../../data/services/firestore_service.dart';
@@ -59,15 +59,18 @@ class CustomerMapViewController extends GetxController {
 
       // Initialize markers asynchronously but quickly
       await _initializeMarkerIcons();
+      if (isClosed) return;
 
       // Get location FIRST (fast)
       final hasPermission = await _handleLocationPermission();
+      if (isClosed) return;
       if (!hasPermission) {
         isInitialLoading.value = false;
         return;
       }
 
       final locData = await location.getLocation();
+      if (isClosed) return;
       currentPosition.value = LatLng(
         locData.latitude ?? 19.0760,
         locData.longitude ?? 72.8777,
@@ -75,6 +78,7 @@ class CustomerMapViewController extends GetxController {
 
       // Add current location marker IMMEDIATELY
       await _addCurrentLocationMarker();
+      if (isClosed) return;
       _updateRadiusCircle();
 
       // Map is ready - hide loading immediately!
@@ -85,6 +89,7 @@ class CustomerMapViewController extends GetxController {
 
       // Start live location updates
       locationSubscription = location.onLocationChanged.listen((newLoc) {
+        if (isClosed) return;
         if (newLoc.latitude != null && newLoc.longitude != null) {
           currentPosition.value = LatLng(newLoc.latitude!, newLoc.longitude!);
           _addCurrentLocationMarker();
@@ -96,6 +101,7 @@ class CustomerMapViewController extends GetxController {
         }
       });
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar("Error", "Map load failed: $e");
       isInitialLoading.value = false;
     }
@@ -106,12 +112,15 @@ class CustomerMapViewController extends GetxController {
     try {
       // Fetch shops from Firestore (this may take time but map is already showing)
       final shops = await firestore.getAllShops();
-      allShops.assignAll(shops.where((shop) =>
-          shop.isDeleted != true && shop.hasActiveRecharge));
+      if (isClosed) return;
+      allShops.assignAll(
+        shops.where((shop) => shop.isDeleted != true && shop.hasActiveRecharge),
+      );
 
       // Add shop markers to the map
       await _addAllShopMarkers();
     } catch (e) {
+      if (isClosed) return;
       print("Error loading shops: $e");
       Get.snackbar("Error", "Failed to load shops");
     }
@@ -143,14 +152,18 @@ class CustomerMapViewController extends GetxController {
     if (kIsWeb) return true;
 
     bool serviceEnabled = await location.serviceEnabled();
+    if (isClosed) return false;
     if (!serviceEnabled) {
       serviceEnabled = await location.requestService();
+      if (isClosed) return false;
     }
     if (!serviceEnabled) return false;
 
     PermissionStatus permission = await location.hasPermission();
+    if (isClosed) return false;
     if (permission == PermissionStatus.denied) {
       permission = await location.requestPermission();
+      if (isClosed) return false;
       if (permission != PermissionStatus.granted) return false;
     }
     return true;
@@ -464,6 +477,7 @@ class CustomerMapViewController extends GetxController {
         final loc = locations.first;
         currentPosition.value = LatLng(loc.latitude, loc.longitude);
         await _addCurrentLocationMarker();
+        if (isClosed) return;
         if (allShops.isNotEmpty) {
           await _addAllShopMarkers();
         }
@@ -501,6 +515,7 @@ class CustomerMapViewController extends GetxController {
   @override
   void onClose() {
     locationSubscription?.cancel();
+    searchController.dispose();
     super.onClose();
   }
 }

@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 // Revamped Add Product Screen UI (Structured, Informative, Section-wise Cards)
 // NOTE: Replace your AddProductScreen with this improved version.
 
@@ -14,16 +15,8 @@ import '../../../routes/app_routes.dart';
 import 'add_product_controller.dart';
 import '../../../widgets/product_video_player.dart';
 
-class AddProductScreen extends StatelessWidget {
-  AddProductScreen({super.key}) {
-    // Delete any existing instance first
-    if (Get.isRegistered<AddProductController>()) {
-      Get.delete<AddProductController>();
-    }
-    Get.put(AddProductController());
-  }
-
-  final controller = Get.find<AddProductController>();
+class AddProductScreen extends GetView<AddProductController> {
+  const AddProductScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +297,7 @@ class AddProductScreen extends StatelessWidget {
                             onPressed: busy || !controller.canAddVideo
                                 ? null : () => controller.pickProductVideo(ImageSource.camera),
                             icon: const Icon(Icons.videocam_outlined),
-                            label: const Text('Record'),
+                            label: const Text('Record (max 20 sec)'),
                           ),
                           OutlinedButton.icon(
                             onPressed: busy || !controller.canAddVideo
@@ -533,7 +526,7 @@ class AddProductScreen extends StatelessWidget {
   Widget _galleryPreviewUrl(String url) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Image.network(url, width: 80, height: 80, fit: BoxFit.cover),
+      child: StableNetworkImage(url,  width: 80, height: 80, fit: BoxFit.cover),
     );
   }
 
@@ -554,7 +547,7 @@ class AddProductScreen extends StatelessWidget {
               : url.isNotEmpty
               ? ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(url, fit: BoxFit.cover),
+                child: StableNetworkImage(url,  fit: BoxFit.cover),
               )
               : Center(child: Text(label)),
     );

@@ -1,3 +1,4 @@
+import 'startup_work.dart';
 import 'geocoding/universal_geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
@@ -28,7 +29,7 @@ class GlobalLocationService extends GetxService {
     final saved = HiveService.getSavedLocation();
 
     if (saved != null) {
-      print("Hive returned: $saved");
+
 
       // ← Use the keys that actually exist in the map returned by getSavedLocation()
       latitude.value = (saved['latitude'] as num?)?.toDouble() ?? 0.0;
@@ -38,42 +39,40 @@ class GlobalLocationService extends GetxService {
       city.value = saved['city'] as String? ?? 'Unknown City';
       area.value = saved['area'] as String? ?? 'Unknown Area';
 
-      print(
-        "Loaded values → lat: ${latitude.value}, lng: ${longitude.value}, radius: ${radius.value}, city: ${city.value}",
-      );
+
       _updateDisplay();
     } else {
       print("No saved location found in Hive → fetching current");
-      await fetchCurrentLocation();
+      await _gps.run(_readLocation);
     }
 
     _isInitialized.value = true;
     print("GlobalLocationService initialize() completed");
   }
 
-  Future<void> fetchCurrentLocation() async {
-    final hasPermission = await _handlePermission();
-    if (!hasPermission) {
-      Get.snackbar(
-        'Permission Denied',
-        'Location access needed for nearby shops.',
-      );
-      return;
-    }
+  final _gps = SharedWork();
 
+  Future<void> fetchCurrentLocation() async {
+    if (!await _gps.run(_readLocation) && Get.overlayContext != null) {
+      Get.snackbar('Location unavailable', 'Check location permission or select a location.');
+    }
+  }
+
+  Future<bool> _readLocation() async {
     try {
+      if (!await _handlePermission()) return false;
       final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 12),
       );
       latitude.value = position.latitude;
       longitude.value = position.longitude;
-
       await _reverseGeocode();
       _updateDisplay();
       _saveToHive();
-    } catch (e) {
-      print('Error fetching current location: $e');
-      Get.snackbar('Error', 'Could not get current location');
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -97,7 +96,7 @@ class GlobalLocationService extends GetxService {
       final placemarks = await placemarkFromCoordinates(
         latitude.value,
         longitude.value,
-      );
+      ).timeout(const Duration(seconds: 5));
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
         city.value = place.locality ?? 'Unknown City';
@@ -136,9 +135,7 @@ class GlobalLocationService extends GetxService {
   }
 
   void _saveToHive() {
-    print(
-      "→ Saving to Hive: lat=${latitude.value}, lng=   ${longitude.value}, radius=${radius.value}, city=   ${city.value}",
-    );
+
     HiveService.saveLocation(
       latitude: latitude.value,
       longitude: longitude.value,

@@ -1,7 +1,10 @@
+import 'lazy_shop_feed.dart';
+import 'home_reads.dart';
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
+
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -67,8 +70,7 @@ class CustomerDashboardScreen extends StatelessWidget {
                       : 'Guest',
                   startOnDefaultFace:
                   controller.greetingAnimationCompleted.value,
-                  startAnimation:
-                  !controller.showFetchingShopsIndicator.value,
+                  startAnimation: true,
                   onAnimationCompleted:
                   controller.completeGreetingAnimation,
                 ),
@@ -174,8 +176,7 @@ class CustomerDashboardScreen extends StatelessWidget {
 
                 startOnDefaultFace:
                 controller.greetingAnimationCompleted.value,
-                startAnimation:
-                !controller.showFetchingShopsIndicator.value,
+                startAnimation: true,
                 onAnimationCompleted:
                 controller.completeGreetingAnimation,
               ),
@@ -202,8 +203,7 @@ class CustomerDashboardScreen extends StatelessWidget {
               locationText: location,
               startOnDefaultFace:
               controller.greetingAnimationCompleted.value,
-              startAnimation:
-              !controller.showFetchingShopsIndicator.value,
+              startAnimation: true,
               onAnimationCompleted:
               controller.completeGreetingAnimation,
             ),
@@ -268,8 +268,10 @@ class CustomerDashboardScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            StreamBuilder<int>(
-              stream: dashboardUnread(FirebaseAuth.instance.currentUser?.uid),
+            HomeUnread(
+              initial: FirebaseAuth.instance.currentUser?.uid,
+              accounts: () => FirebaseAuth.instance.authStateChanges().map((user) => user?.uid),
+              watch: dashboardUnread,
               builder: (context, snapshot) {
                 final unread = snapshot.data ?? 0;
                 return Stack(
@@ -328,7 +330,11 @@ class CustomerDashboardScreen extends StatelessWidget {
 
           return Stack(
             children: [
-              ListView(
+              Obx(() {
+                final loading = controller.isShopsLoading.value;
+                final rows = loading && controller.filteredShops.isEmpty
+                    ? <ShopModel>[] : controller.filteredShops.toList(growable: false);
+              final header = Column(
                 children: [
                   Divider(
                     height: 2,
@@ -348,7 +354,16 @@ class CustomerDashboardScreen extends StatelessWidget {
                   // Shops section with its own loading
                   _buildShopsSection(controller),
                 ],
-              ),
+              );
+                return LazyShopFeed(
+                  shops: rows,
+                  header: header,
+                  footer: _shopFeedFooter(controller),
+                  card: (shop) => Obx(() => buildShopCard(
+                    shop, controller.displayProductsForShop(shop),
+                  )),
+                );
+              }),
               if (controller.isSearchActive.value)
                 Positioned(
                   child: Padding(
@@ -388,17 +403,14 @@ class CustomerDashboardScreen extends StatelessWidget {
         ),
         child: TextField(
           controller: controller.searchController, // ← connect here
-          onChanged: (value) {
-            // Optional: you can keep this for extra safety
-            controller.searchQuery.value = value.trim();
-          },
+          onSubmitted: controller.submitSearch,
           decoration: InputDecoration(
             hintText: 'Search shops, products...',
             hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
             prefixIcon: Icon(Icons.search, color: Colors.grey[400]),
             suffixIcon: Obx(
                   () =>
-              controller.searchQuery.value.isNotEmpty
+              controller.hasSearchText.value
                   ? IconButton(
                 icon: const Icon(Icons.clear, size: 20),
                 onPressed: controller.clearSearch,
@@ -525,8 +537,7 @@ class CustomerDashboardScreen extends StatelessWidget {
               iconUrl != null
                   ? ClipRRect(
                 borderRadius: BorderRadius.circular(15),
-                child: Image(
-                  image: CachedNetworkImageProvider(iconUrl),
+                child: StableNetworkImage(iconUrl,
                   fit: BoxFit.fill,
                   width: double.infinity,
                   height: double.infinity,
@@ -636,8 +647,7 @@ class CustomerDashboardScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(15),
                 child: hasValidImageUrl
                 // Show custom Firebase image
-                    ? Image(
-                  image: CachedNetworkImageProvider(iconUrl),
+                    ? StableNetworkImage(iconUrl,
                   fit: BoxFit.fill,
                   width: double.infinity,
                   height: double.infinity,
@@ -902,23 +912,44 @@ class CustomerDashboardScreen extends StatelessWidget {
         ),
         const SizedBox(height: 10),
 
-        // Shops content with loading state
-        Obx(() {
-          if (controller.isShopsLoading.value) {
+      ],
+    );
+  }
+
+  Widget _shopFeedFooter(CustomerDashboardController controller) {
+    return Obx(() {
+          if (controller.isShopsLoading.value && controller.filteredShops.isEmpty) {
             return _buildShopsShimmer();
           }
 
+          final searching = controller.searchQuery.value.isNotEmpty;
+          final busy = searching && (controller.searchingMore.value ||
+              controller.productLoadingShopIds.isNotEmpty);
+          final more = searching && controller.canSearchMore;
+          final deeper = Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: busy
+                ? const LinearProgressIndicator()
+                : OutlinedButton.icon(
+                    icon: const Icon(Icons.search),
+                    onPressed: controller.searchMoreProducts,
+                    label: const Text('Search more products'),
+                  )),
+          );
           if (controller.filteredShops.isEmpty) {
-            return _buildEmptyState(controller.searchQuery.value.isNotEmpty);
+            if (busy || more) {
+              return Column(children: [
+                Text(busy ? 'Searching products…' : 'No matches in the products checked so far.'),
+                deeper,
+              ]);
+            }
+            return _buildEmptyState(searching);
           }
 
           return Column(
             children: [
-              ...controller.filteredShops.map((shop) {
-                final products = controller.displayProductsForShop(shop);
-                return buildShopCard(shop, products);
-              }),
-              if (controller.matchingShopCount.value >
+              if (busy || more) deeper,
+              if (controller.hasMoreShops.value || controller.matchingShopCount.value >
                   controller.filteredShops.length)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -955,9 +986,7 @@ class CustomerDashboardScreen extends StatelessWidget {
                 ),
             ],
           );
-        }),
-      ],
-    );
+    });
   }
 
   // Shop Card Widget

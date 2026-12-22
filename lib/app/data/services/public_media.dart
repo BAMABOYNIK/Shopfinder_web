@@ -1,3 +1,4 @@
+import 'web_upload_check.dart';
 import 'dart:typed_data';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +22,7 @@ class PublicMedia {
     String type,
   ) async {
     if (shop.isEmpty || bytes.length > 5 * 1048576) return null;
+    await WebUploadCheck.beforeUpload();
     final response = await FirebaseFunctions.instance
         .httpsCallable('authorizePublicImage')
         .call({'shopId': shop});

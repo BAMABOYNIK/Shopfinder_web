@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/stable_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../data/models/product_model.dart';
@@ -257,7 +258,7 @@ class ProductDetailDialog extends StatelessWidget {
     if (product.mainImage == null || product.mainImage!.isEmpty) return placeholder;
 
     return ClipOval(
-      child: Image.network(
+      child: StableNetworkImage(
         product.mainImage!,
         width: 72,
         height: 72,
@@ -295,7 +296,7 @@ class ProductDetailDialog extends StatelessWidget {
         itemBuilder: (_, i) {
           return ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: Image.network(
+            child: StableNetworkImage(
               images[i],
               width: 80,
               height: 80,
