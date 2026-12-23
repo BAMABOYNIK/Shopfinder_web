@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'wishlist_cache.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -18,7 +19,7 @@ class CustomerEngagementService {
 
   CollectionReference<Map<String, dynamic>>? _userCollection(String name) {
     final uid = _uid;
-    if (uid == null) return null;
+    if (uid == null || !validDocumentId(uid)) return null;
     return _db.collection('users').doc(uid).collection(name);
   }
 
@@ -42,6 +43,7 @@ class CustomerEngagementService {
   }
 
   Stream<List<String>> savedProducts(String uid) {
+    if (!validDocumentId(uid) || uid != _uid) return Stream.value(<String>[]);
     _hearts.account(_uid);
     return _db.collection('users').doc(uid).collection('wishlist')
         .orderBy('addedAt', descending: true).limit(101).snapshots().map((snap) {
@@ -74,7 +76,7 @@ class CustomerEngagementService {
 
   Future<bool> isFollowingShop(String shopId) async {
     final ref = _userCollection('followedShops');
-    if (ref == null) return false;
+    if (ref == null || !validDocumentId(shopId)) return false;
     return (await ref.doc(shopId).get()).exists;
   }
 
@@ -88,7 +90,7 @@ class CustomerEngagementService {
     if (ref == null) throw StateError('Please sign in to use wishlist.');
 
     final productId = product.productId.trim();
-    if (productId.isEmpty) {
+    if (!validDocumentId(productId)) {
       throw StateError('This product cannot be wishlisted because its ID is missing.');
     }
 
@@ -134,6 +136,7 @@ class CustomerEngagementService {
   }
 
   Future<void> recordProductView(ProductModel product) async {
+    if (!validDocumentId(product.productId)) return;
     final ref = _userCollection('recentViews');
     final batch = _db.batch();
     // Product view count is server-owned.
@@ -154,7 +157,7 @@ class CustomerEngagementService {
   Future<void> toggleSavedShop(ShopModel shop) async {
     final ref = _userCollection('savedShops');
     if (ref == null) throw StateError('Please sign in to save shops.');
-    final doc = ref.doc(shop.shopId);
+    final doc = ref.doc(requireDocumentId(shop.shopId));
     if ((await doc.get()).exists) {
       await doc.delete();
     } else {
@@ -173,7 +176,7 @@ class CustomerEngagementService {
   Future<void> followShop(String shopId, {String source = 'manual'}) async {
     final uid = _uid;
     if (uid == null) throw StateError('Please sign in to follow shops.');
-    if (shopId.trim().isEmpty) throw ArgumentError('Shop ID is required.');
+    if (!validDocumentId(shopId)) throw ArgumentError('Shop ID is required.');
 
     final shopRef = _db.collection('shops').doc(shopId);
     final shopSnap = await shopRef.get();
@@ -219,6 +222,7 @@ class CustomerEngagementService {
   }
 
   Future<void> unfollowShop(String shopId) async {
+    requireDocumentId(shopId);
     final uid = _uid;
     if (uid == null) throw StateError('Please sign in to manage followed shops.');
 

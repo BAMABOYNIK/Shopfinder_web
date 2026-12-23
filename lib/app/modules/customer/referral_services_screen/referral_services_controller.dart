@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import '../resource_pages.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'dart:async';
@@ -15,7 +16,7 @@ import '../../../data/services/user_global.dart';
 import '../../../utils/app_helpers.dart';
 
 class ReferralServicesController extends GetxController {
-  final String currentUserUid = FirebaseAuth.instance.currentUser!.uid;
+  final String currentUserUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
   // Tabs
   final RxInt currentTab = 0.obs;
@@ -49,6 +50,11 @@ class ReferralServicesController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    if (!validDocumentId(currentUserUid)) {
+      _setReferralCode('');
+      historyBusy.value = false;
+      return;
+    }
     _initializeReferralData();
     _updateCardIdentity();
     _setupFirebaseListeners();
@@ -93,8 +99,8 @@ class ReferralServicesController extends GetxController {
         userData != null && userData.containsKey('shopId')
             ? (userData['shopId'] ?? '').toString().trim()
             : (user.shopId ?? '').trim();
-
-    if (shopId.isEmpty) {
+    referralHasShop.value = validDocumentId(shopId);
+    if (!validDocumentId(shopId)) {
       _activeCardShopId = '';
       referralHasShop.value = false;
       referralCardName.value = name;
@@ -156,6 +162,8 @@ class ReferralServicesController extends GetxController {
                 (data['directReferralsCount'] ?? 0) +
                 (data['indirectReferralsCount'] ?? 0);
           }
+        }, onError: (Object error) {
+          if (!isClosed) historyError.value = true;
         });
 
     _startHistory();
@@ -223,6 +231,7 @@ class ReferralServicesController extends GetxController {
   }
 
   void nextHistory() {
+    if (isClosed || !validDocumentId(currentUserUid)) return;
     if (historyError.value) {
       _earnings?.close();
       _redeems?.close();

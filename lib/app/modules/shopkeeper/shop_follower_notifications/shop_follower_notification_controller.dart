@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +16,8 @@ class ShopFollowerNotificationController extends GetxController {
   final used = 0.obs;
   final isLoadingAllowance = true.obs;
 
-  String? get shopId => UserGlobal.instance.shopId;
+  final String? shopId = UserGlobal.instance.shopId;
+  bool Function()? sheetIsCurrent;
   int get remaining => (limit.value - used.value).clamp(0, limit.value).toInt();
 
   @override
@@ -33,10 +35,15 @@ class ShopFollowerNotificationController extends GetxController {
 
   Future<void> loadAllowance() async {
     final id = shopId;
-    if (id == null || id.isEmpty) return;
+    if (isClosed) return;
+    if (!validDocumentId(id) || id != UserGlobal.instance.shopId) {
+      isLoadingAllowance.value = false;
+      return;
+    }
     isLoadingAllowance.value = true;
     try {
       final doc = await FirebaseFirestore.instance.collection('shops').doc(id).get();
+      if (isClosed) return;
       final data = doc.data() ?? const <String, dynamic>{};
       final limits = Map<String, dynamic>.from(data['categoryLimits'] as Map? ?? const {});
       limit.value = _toInt(limits['notifications']);
@@ -45,8 +52,13 @@ class ShopFollowerNotificationController extends GetxController {
         final reply=await FirebaseFunctions.instance.httpsCallable('getShopFollowerCount').call({'shopId':id});
         followers.value=_toInt(reply.data['count']);
       }catch(_){followers.value=null;}
+    } catch (_) {
+      if (!isClosed) {
+        limit.value = 0;
+        Get.snackbar('Unavailable', 'Could not load notification allowance.');
+      }
     } finally {
-      isLoadingAllowance.value = false;
+      if (!isClosed) isLoadingAllowance.value = false;
     }
   }
 
@@ -57,9 +69,10 @@ class ShopFollowerNotificationController extends GetxController {
 
   Future<void> send() async {
     final id = shopId;
+    if (isClosed || isSending.value) return;
     final title = titleController.text.trim();
     final message = messageController.text.trim();
-    if (id == null || id.isEmpty) {
+    if (!validDocumentId(id) || id != UserGlobal.instance.shopId) {
       Get.snackbar('Shop required', 'No shop is linked to this account.');
       return;
     }
@@ -86,6 +99,7 @@ class ShopFollowerNotificationController extends GetxController {
         'title': title,
         'message': message,
       });
+      if (isClosed || sheetIsCurrent?.call() != true) return;
       final data = Map<String, dynamic>.from(result.data as Map);
       used.value = _toInt(data['used']);
       limit.value = _toInt(data['limit']);
@@ -95,9 +109,11 @@ class ShopFollowerNotificationController extends GetxController {
       Get.snackbar('Announcement published',data['status']=='push_failed'?
         'Saved to announcements. Push delivery unconfirmed. Avoid reposting.':'Submitted for delivery to followers with alerts enabled.');
     } on FirebaseFunctionsException catch (e) {
+      if (isClosed) return;
       Get.snackbar('Unable to send', e.message ?? e.code);
       await loadAllowance();
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar('Unable to send', e.toString());
     } finally {
       isSending.value = false;

@@ -1,3 +1,5 @@
+import 'package:shopfinder/app/widgets/shop_unavailable.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/shop_location/shop_location_screen.dart
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -16,6 +18,7 @@ class ShopLocationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!validDocumentId(controller.shopId)) return const ShopUnavailable();
     return Scaffold(
       appBar: AppBar(
         title: const Text("Update Shop Location"),
@@ -199,6 +202,7 @@ class ShopLocationScreen extends StatelessWidget {
                 ? controller.longitude.value
                 : null,
         onLocationSelected: (lat, lng, addressComponents) {
+          if (controller.isClosed) return;
           controller.latitude.value = lat;
           controller.longitude.value = lng;
 

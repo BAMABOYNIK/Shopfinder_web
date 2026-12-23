@@ -1,3 +1,6 @@
+import 'package:shopfinder/app/widgets/live_history.dart';
+import 'package:shopfinder/app/widgets/shop_unavailable.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -11,6 +14,11 @@ import '../../utils/app_colors.dart';
 class PackageSelectionPage extends StatelessWidget {
   static const String _websiteAddress = 'seller.monomart.in';
   final String shopId;
+
+  static int _count(Object? value) {
+    if (value is num && value.isFinite) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
 
   const PackageSelectionPage({super.key, required this.shopId});
 
@@ -57,6 +65,7 @@ class PackageSelectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!validDocumentId(shopId)) return const ShopUnavailable();
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -254,6 +263,14 @@ class PackageSelectionPage extends StatelessWidget {
                 return _buildShimmerCard();
               }
 
+              if (snapshot.hasError) {
+                return _buildEmptyCard(
+                  icon: Icons.cloud_off,
+                  text: 'Unable to load subscription',
+                  subtitle: 'Check your connection and reopen this page.',
+                );
+              }
+
               if (!snapshot.hasData || !snapshot.data!.exists) {
                 return _buildEmptyCard(
                   icon: Icons.info_outline_rounded,
@@ -263,7 +280,12 @@ class PackageSelectionPage extends StatelessWidget {
               }
 
               final data = snapshot.data!.data() as Map<String, dynamic>;
-              final activePackageId = (data['activePackageId'] ?? '').toString().trim();
+              final rawId = data['activePackageId'];
+              final activePackageId = rawId is String ? rawId.trim() : '';
+              final rawLimits = data['categoryLimits'];
+              final limits = rawLimits is Map<String, dynamic>
+                  ? rawLimits
+                  : const <String, dynamic>{};
               final packageName =
                   data['activePackageId'] ?? 'No Active Package';
               final packageStatus = data['packageStatus'] ?? 'inactive';
@@ -355,7 +377,7 @@ class PackageSelectionPage extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (data['packageExpiryDate'] != null && isActive)
+                          if (data['packageExpiryDate'] is Timestamp && isActive)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -434,7 +456,7 @@ class PackageSelectionPage extends StatelessWidget {
                             icon: Icons.calendar_today_rounded,
                             label: 'Start Date',
                             value:
-                            data['packageStartDate'] != null
+                            data['packageStartDate'] is Timestamp
                                 ? DateFormat('dd MMM yyyy').format(
                               (data['packageStartDate'] as Timestamp)
                                   .toDate(),
@@ -455,7 +477,7 @@ class PackageSelectionPage extends StatelessWidget {
                             icon: Icons.category_rounded,
                             label: 'Categories',
                             value:
-                            '${(data['categoryLimits'] as Map<String, dynamic>?)?.length ?? 0}',
+                            '${limits.length}',
                           ),
                         ],
                       ),
@@ -463,16 +485,16 @@ class PackageSelectionPage extends StatelessWidget {
                       const SizedBox(height: 20),
 
                       // Product video allowance from the active package.
-                      if (activePackageId.isNotEmpty && !activePackageId.contains('/'))
+                      if (validDocumentId(activePackageId))
                       FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                         future: FirebaseFirestore.instance
                             .collection('packages')
                             .doc(activePackageId)
                             .get(),
                         builder: (context, packageSnapshot) {
-                          final storedLimit = (data['videoLimit'] as num?)?.toInt() ?? 0;
+                          final storedLimit = _count(data['videoLimit']);
                           final packageLimit =
-                              (packageSnapshot.data?.data()?['videoLimit'] as num?)?.toInt() ?? 0;
+                              _count(packageSnapshot.data?.data()?['videoLimit']);
                           final effectiveLimit = storedLimit > 0 ? storedLimit : packageLimit;
                           return _buildInfoChip(
                             icon: Icons.ondemand_video_rounded,
@@ -490,7 +512,7 @@ class PackageSelectionPage extends StatelessWidget {
                       const SizedBox(height: 16),
 
                       // Category Limits
-                      if (data['categoryLimits'] != null)
+                      if (limits.isNotEmpty)
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -513,7 +535,7 @@ class PackageSelectionPage extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            ...(data['categoryLimits'] as Map<String, dynamic>)
+                            ...limits
                                 .entries
                                 .map(
                                   (e) => Padding(
@@ -594,36 +616,16 @@ class PackageSelectionPage extends StatelessWidget {
                     color: AppColors.secondary,
                   ),
                   const SizedBox(height: 12),
-                  StreamBuilder<QuerySnapshot>(
-                    stream:
-                    FirebaseFirestore.instance
-                        .collection('recharges')
-                        .where('shopId', isEqualTo: shopId)
-                        .orderBy('createdAt', descending: true)
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return _buildShimmerHistoryList();
-                      }
-
-                      if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                        return _buildEmptyCard(
-                          icon: Icons.history_rounded,
-                          text: 'No recharge history',
-                          subtitle: 'Your past recharges will appear here',
-                        );
-                      }
-
-                      final docs = snapshot.data!.docs;
-
-                      return ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: docs.length > 10 ? 10 : docs.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final item =
-                          docs[index].data() as Map<String, dynamic>;
+                  liveHistory(
+                    collection: 'recharges', field: 'shopId', owner: shopId, inline: true,
+                    loading: _buildShimmerHistoryList,
+                    empty: _buildEmptyCard(
+                      icon: Icons.history_rounded,
+                      text: 'No recharge history',
+                      subtitle: 'Your past recharges will appear here',
+                    ),
+                    card: (doc) {
+                          final item = doc.data();
                           final packageName =
                               item['packageName'] ??
                                   item['packageId'] ??
@@ -803,8 +805,6 @@ class PackageSelectionPage extends StatelessWidget {
                               ),
                             ),
                           );
-                        },
-                      );
                     },
                   ),
                 ],

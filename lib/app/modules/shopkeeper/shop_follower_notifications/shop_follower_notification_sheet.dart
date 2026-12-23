@@ -1,28 +1,35 @@
+import 'package:shopfinder/app/widgets/form_controller_state.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'shop_follower_notification_controller.dart';
 
-class ShopFollowerNotificationSheet extends StatelessWidget {
+class ShopFollowerNotificationSheet extends StatefulWidget {
   const ShopFollowerNotificationSheet({super.key});
 
   static Future<void> show(BuildContext context) async {
-    final controller = Get.put(ShopFollowerNotificationController(), tag: 'shopFollowerNotify');
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (_) => const ShopFollowerNotificationSheet(),
     );
-    if (Get.isRegistered<ShopFollowerNotificationController>(tag: 'shopFollowerNotify')) {
-      Get.delete<ShopFollowerNotificationController>(tag: 'shopFollowerNotify');
-    }
   }
 
-  ShopFollowerNotificationController get c =>
-      Get.find<ShopFollowerNotificationController>(tag: 'shopFollowerNotify');
+  @override
+  State<ShopFollowerNotificationSheet> createState() => _ShopFollowerNotificationSheetState();
+}
+
+class _ShopFollowerNotificationSheetState
+    extends FormControllerState<ShopFollowerNotificationSheet, ShopFollowerNotificationController> {
+  @override
+  ShopFollowerNotificationController createController() => ShopFollowerNotificationController();
+
+  ShopFollowerNotificationController get c => controller;
 
   @override
   Widget build(BuildContext context) {
+    final route = ModalRoute.of(context);
+    c.sheetIsCurrent = () => route?.isCurrent == true;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,

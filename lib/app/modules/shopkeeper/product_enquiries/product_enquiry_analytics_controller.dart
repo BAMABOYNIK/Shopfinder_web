@@ -13,9 +13,13 @@ class ProductEnquiryAnalyticsController extends GetxController {
   Stream<List<ProductEnquiryModel>> get enquiries {
     final ownerId = uid;
     if (ownerId == null) return Stream.value(const []);
-    return _db
+    final days = selectedRangeDays.value;
+    final base = _db
         .collection('productEnquiries')
-        .where('shopOwnerId', isEqualTo: ownerId)
+        .where('shopOwnerId', isEqualTo: ownerId);
+    final query = days <= 0 ? base : base.where('createdAt',
+        isGreaterThan: Timestamp.fromDate(DateTime.now().subtract(Duration(days: days))));
+    return query
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) => snapshot.docs.map(ProductEnquiryModel.fromDoc).toList());

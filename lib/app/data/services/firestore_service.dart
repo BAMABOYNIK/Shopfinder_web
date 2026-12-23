@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -137,13 +138,17 @@ class FirestoreService {
   // 🔵 USER CRUD
   // ----------------------------------------------------------------------
   Future<UserModel?> getUser(String userId) async {
+    if (!validDocumentId(userId)) return null;
     try {
       DocumentSnapshot snapshot =
-          await _db.collection("users").doc(userId).get();
+          await _db.collection("users").doc(requireDocumentId(userId)).get();
 
       if (!snapshot.exists) return null;
 
-      return UserModel.fromMap(snapshot.data() as Map<String, dynamic>);
+      return UserModel.fromMap({
+        ...(snapshot.data() as Map<String, dynamic>),
+        'userId': snapshot.id,
+      });
     } catch (e) {
       throw Exception("Get user failed: $e");
     }
@@ -151,7 +156,7 @@ class FirestoreService {
 
   Future<void> updateUser(String userId, Map<String, dynamic> data) async {
     try {
-      await _db.collection("users").doc(userId).update(data);
+      await _db.collection("users").doc(requireDocumentId(userId)).update(data);
     } catch (e) {
       throw Exception("Update user failed: $e");
     }
@@ -159,7 +164,7 @@ class FirestoreService {
 
   Future<void> deleteUser(String userId) async {
     try {
-      await _db.collection("users").doc(userId).update({"is_deleted": true});
+      await _db.collection("users").doc(requireDocumentId(userId)).update({"is_deleted": true});
     } catch (e) {
       throw Exception("Delete user failed: $e");
     }
@@ -172,7 +177,7 @@ class FirestoreService {
     try {
       await _db
           .collection("categories")
-          .doc(category.categoryId)
+          .doc(requireDocumentId(category.categoryId))
           .set(category.toMap());
     } catch (e) {
       throw Exception("Create category failed: $e");
@@ -202,7 +207,7 @@ class FirestoreService {
   // ----------------------------------------------------------------------
   Future<void> createShop(ShopModel shop, {bool categoryReviewPending = false}) async {
     try {
-      await _db.collection("shops").doc(shop.shopId).set({
+      await _db.collection("shops").doc(requireDocumentId(shop.shopId)).set({
         ...shop.toMap(),
         if (categoryReviewPending) 'categoryReviewPending': true,
       });
@@ -212,9 +217,10 @@ class FirestoreService {
   }
 
   Future<ShopModel?> getShop(String shopId) async {
+    if (!validDocumentId(shopId)) return null;
     try {
       DocumentSnapshot snapshot =
-          await _db.collection("shops").doc(shopId).get();
+          await _db.collection("shops").doc(requireDocumentId(shopId)).get();
 
       if (!snapshot.exists) return null;
 
@@ -268,7 +274,7 @@ class FirestoreService {
 
   Future<void> updateShop(String shopId, Map<String, dynamic> data) async {
     try {
-      await _db.collection("shops").doc(shopId).update(data);
+      await _db.collection("shops").doc(requireDocumentId(shopId)).update(data);
     } catch (e) {
       throw Exception("Update shop failed: $e");
     }
@@ -276,7 +282,7 @@ class FirestoreService {
 
   Future<void> deleteShop(String shopId) async {
     try {
-      await _db.collection("shops").doc(shopId).update({"is_deleted": true});
+      await _db.collection("shops").doc(requireDocumentId(shopId)).update({"is_deleted": true});
     } catch (e) {
       throw Exception("Delete shop failed: $e");
     }
@@ -301,10 +307,10 @@ class FirestoreService {
   /// and recent-view records in Firestore.
   Future<bool> hasActiveCustomerRecharge(String? shopId) async {
     final id = shopId?.trim() ?? '';
-    if (id.isEmpty) return false;
+    if (!validDocumentId(id)) return false;
     // A server-only read is critical for navigation: a cached old "active"
     // state must not allow access when the recharge was disabled elsewhere.
-    final doc = await _db.collection('shops').doc(id).get(
+    final doc = await _db.collection('shops').doc(requireDocumentId(id)).get(
       const GetOptions(source: Source.server),
     );
     if (!doc.exists || doc.data() == null) return false;
@@ -456,7 +462,7 @@ class FirestoreService {
   /// Loads only the requested products. Firestore whereIn supports a limited
   /// number of values, so IDs are chunked to keep this safe.
   Future<List<ProductModel>> getProductsByIds(Iterable<String> productIds) async {
-    final ids = productIds.where((id) => id.trim().isNotEmpty).toSet().toList();
+    final ids = productIds.where(validDocumentId).toSet().toList();
     if (ids.isEmpty) return <ProductModel>[];
 
     final result = <ProductModel>[];
@@ -492,7 +498,7 @@ class FirestoreService {
     Iterable<String> shopIds, {
     bool requireServer = false,
   }) async {
-    final ids = shopIds.where((id) => id.trim().isNotEmpty).toSet().toList();
+    final ids = shopIds.where(validDocumentId).toSet().toList();
     if (ids.isEmpty) return <ShopModel>[];
 
     final result = <ShopModel>[];
@@ -540,7 +546,7 @@ class FirestoreService {
   ) async {
     try {
       final normalizedData = _normalizeProductUpdate(data);
-      await _db.collection("products").doc(productId).update(normalizedData);
+      await _db.collection("products").doc(requireDocumentId(productId)).update(normalizedData);
     } catch (e) {
       throw Exception("Update product failed: $e");
     }
@@ -548,7 +554,7 @@ class FirestoreService {
 
   Future<void> deleteProduct(String productId) async {
     try {
-      await _db.collection("products").doc(productId).update({
+      await _db.collection("products").doc(requireDocumentId(productId)).update({
         "is_deleted": true,
       });
     } catch (e) {
@@ -559,7 +565,7 @@ class FirestoreService {
   /// Soft delete a single product (sets is_deleted = true)
   Future<void> softDeleteProduct(String productId) async {
     try {
-      await _db.collection('products').doc(productId).update({
+      await _db.collection('products').doc(requireDocumentId(productId)).update({
         'is_deleted': true,
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -574,7 +580,7 @@ class FirestoreService {
 
     final batch = _db.batch();
     for (String id in productIds) {
-      final ref = _db.collection('products').doc(id);
+      final ref = _db.collection('products').doc(requireDocumentId(id));
       batch.update(ref, {
         'is_deleted': true,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -586,7 +592,7 @@ class FirestoreService {
   /// Toggle isSpecialItem for a single product
   Future<void> toggleProductSpecial(String productId, bool currentValue) async {
     try {
-      await _db.collection('products').doc(productId).update({
+      await _db.collection('products').doc(requireDocumentId(productId)).update({
         'isSpecialItem': !currentValue,
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -604,7 +610,7 @@ class FirestoreService {
 
     final batch = _db.batch();
     for (String id in productIds) {
-      final ref = _db.collection('products').doc(id);
+      final ref = _db.collection('products').doc(requireDocumentId(id));
       batch.update(ref, {
         'isSpecialItem': newValue,
         'updatedAt': FieldValue.serverTimestamp(),

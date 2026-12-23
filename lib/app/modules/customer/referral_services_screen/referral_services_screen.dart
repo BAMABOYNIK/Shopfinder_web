@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
@@ -1072,6 +1073,12 @@ class ReferralServicesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Get.find<ReferralServicesController>();
 
+    if (!validDocumentId(controller.currentUserUid)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Referral Services')),
+        body: const Center(child: Text('Sign in to view your referrals.')),
+      );
+    }
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(

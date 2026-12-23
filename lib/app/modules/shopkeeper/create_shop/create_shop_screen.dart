@@ -639,6 +639,7 @@ class CreateShopScreen extends StatelessWidget {
                 ? controller.longitude.value
                 : null,
         onLocationSelected: (lat, lng, addressComponents) {
+          if (controller.isClosed) return;
           controller.latitude.value = lat;
           controller.longitude.value = lng;
 

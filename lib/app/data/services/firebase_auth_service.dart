@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -205,6 +206,7 @@ class FirebaseAuthService {
   }
 
   Future<UserModel?> getUserById(String uid) async {
+    if (!validDocumentId(uid)) return null;
     try {
       final snapshot = await _firestore.collection('users').doc(uid).get();
       if (!snapshot.exists) return null;
@@ -224,7 +226,7 @@ class FirebaseAuthService {
         data.remove('password');
       }
 
-      return UserModel.fromMap(data);
+      return UserModel.fromMap({...data, 'userId': snapshot.id});
     } catch (e) {
       throw Exception('Get user failed: $e');
     }

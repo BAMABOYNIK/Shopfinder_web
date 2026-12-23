@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/data/services/shop_global.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -53,7 +54,7 @@ class ChangePasswordController extends GetxController {
   }
 
   Future<void> changePassword(BuildContext context) async {
-    if (!formKey.currentState!.validate()) {
+    if (isClosed || isLoading.value || formKey.currentState?.validate() != true) {
       return;
     }
 
@@ -65,6 +66,10 @@ class ChangePasswordController extends GetxController {
         throw Exception("No user is currently signed in");
       }
 
+      if (user.email == null) {
+        Get.snackbar('Unavailable', 'An email account is required.');
+        return;
+      }
       final oldPassword = oldPasswordController.text.trim();
       final newPassword = newPasswordController.text.trim();
 
@@ -76,6 +81,7 @@ class ChangePasswordController extends GetxController {
 
       await user.reauthenticateWithCredential(credential);
 
+      if (isClosed || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
       // 2. Update the actual password in Firebase Auth
       await user.updatePassword(newPassword);
 
@@ -89,12 +95,16 @@ class ChangePasswordController extends GetxController {
       );
 
       // Clear fields
-      oldPasswordController.clear();
-      newPasswordController.clear();
-      confirmPasswordController.clear();
+      if (!isClosed) {
+        oldPasswordController.clear();
+        newPasswordController.clear();
+        confirmPasswordController.clear();
+      }
 
       // Force sign out and go to login (recommended after password change)
+      if (FirebaseAuth.instance.currentUser?.uid != user.uid) return;
       await FirebaseAuth.instance.signOut();
+      ShopGlobal.instance.clear();
       UserGlobal.instance.clear();
 
       // Navigate to login screen (adjust route name as per your app)

@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -36,9 +37,8 @@ class ShopInsightController extends GetxController {
   }
 
   Future<void> loadInsights() async {
-    if (shopId.isEmpty) {
+    if (!validDocumentId(shopId)) {
       isLoading.value = false;
-      Get.snackbar('Shop not found', 'Create or select a shop first.');
       return;
     }
 
@@ -62,6 +62,7 @@ class ShopInsightController extends GetxController {
       final rawMode = data['shopCardContentMode']?.toString().toLowerCase();
       cardContentMode.value = rawMode == 'insights' ? 'insights' : 'products';
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         'Error',
         'Failed to load Insights: $e',
@@ -133,6 +134,11 @@ class ShopInsightController extends GetxController {
   }
 
   Future<void> save() async {
+    if (isClosed) return;
+    if (!validDocumentId(shopId) || UserGlobal.instance.shopId != shopId) {
+      Get.snackbar('Shop unavailable', 'Reopen your dashboard and try again.');
+      return;
+    }
     if (isSaving.value) return;
     if (!hasInsightAccess && totalCount > 0) {
       Get.snackbar(
@@ -161,6 +167,7 @@ class ShopInsightController extends GetxController {
       }
 
       final finalUrls = <String>[...currentUrls, ...uploaded];
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       await _firestore.collection('shops').doc(shopId).update({
         'insightImages': finalUrls,
         'shopCardContentMode': cardContentMode.value,
@@ -176,6 +183,7 @@ class ShopInsightController extends GetxController {
         }
       }
 
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       currentUrls.assignAll(finalUrls);
       _originalUrls = List<String>.from(finalUrls);
       pendingFiles.clear();
@@ -190,6 +198,7 @@ class ShopInsightController extends GetxController {
         colorText: Colors.white,
       );
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         'Error',
         'Failed to save Insights: $e',

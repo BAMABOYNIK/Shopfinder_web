@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/shop_collection_model.dart';
@@ -9,10 +10,11 @@ class ShopCollectionService {
   final FirebaseFirestore _db;
 
   CollectionReference<Map<String, dynamic>> _collectionRef(String shopId) {
-    return _db.collection('shops').doc(shopId).collection('productCollections');
+    return _db.collection('shops').doc(requireDocumentId(shopId)).collection('productCollections');
   }
 
   Stream<List<ShopCollectionModel>> watchCollections(String shopId) {
+    if (!validDocumentId(shopId)) return Stream.value(<ShopCollectionModel>[]);
     return _collectionRef(shopId)
         .orderBy('sortOrder')
         .snapshots()
@@ -23,6 +25,7 @@ class ShopCollectionService {
   }
 
   Future<List<ShopCollectionModel>> getCollections(String shopId) async {
+    if (!validDocumentId(shopId)) return <ShopCollectionModel>[];
     final snapshot = await _collectionRef(shopId).orderBy('sortOrder').get();
     return snapshot.docs
         .map((doc) => ShopCollectionModel.fromMap(doc.data()))
@@ -43,7 +46,7 @@ class ShopCollectionService {
     }
 
     if (parentCollectionId != null && parentCollectionId.isNotEmpty) {
-      final parent = await _collectionRef(shopId).doc(parentCollectionId).get();
+      final parent = await _collectionRef(shopId).doc(requireDocumentId(parentCollectionId)).get();
       if (!parent.exists) {
         throw Exception('Parent collection was not found.');
       }
@@ -58,7 +61,7 @@ class ShopCollectionService {
           parentData['parentCollectionId']?.toString().trim() ?? '';
       if (parentParentId.isNotEmpty) {
         final grandParent =
-            await _collectionRef(shopId).doc(parentParentId).get();
+            await _collectionRef(shopId).doc(requireDocumentId(parentParentId)).get();
         final grandParentParentId = grandParent
                 .data()?['parentCollectionId']
                 ?.toString()
@@ -113,7 +116,7 @@ class ShopCollectionService {
     final cleanName = newName.trim();
     if (cleanName.isEmpty) throw Exception('Collection name is required.');
 
-    final current = await _collectionRef(shopId).doc(collectionId).get();
+    final current = await _collectionRef(shopId).doc(requireDocumentId(collectionId)).get();
     if (!current.exists) throw Exception('Collection was not found.');
     final parentId = current.data()?['parentCollectionId'];
 
@@ -170,7 +173,7 @@ class ShopCollectionService {
       }
     }
 
-    await _collectionRef(shopId).doc(collection.collectionId).update({
+    await _collectionRef(shopId).doc(requireDocumentId(collection.collectionId)).update({
       'isActive': false,
       'updatedAt': FieldValue.serverTimestamp(),
     });

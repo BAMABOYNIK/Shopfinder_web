@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/shop_location/shop_location_controller.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -19,7 +20,7 @@ class ShopLocationController extends GetxController {
   final latitude = 0.0.obs;
   final longitude = 0.0.obs;
 
-  final String shopId = UserGlobal.instance.shopId!;
+  final String shopId = UserGlobal.instance.shopId ?? '';
 
   @override
   void onInit() {
@@ -28,6 +29,7 @@ class ShopLocationController extends GetxController {
   }
 
   Future<void> loadShopLocation() async {
+    if (isClosed || !validDocumentId(shopId)) return;
     isLoading.value = true;
     try {
       final doc =
@@ -35,9 +37,11 @@ class ShopLocationController extends GetxController {
               .collection('shops')
               .doc(shopId)
               .get();
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
 
       if (doc.exists) {
-        final address = doc.data()!['address'] as Map<String, dynamic>;
+        final address = doc.data()?['address'];
+        if (address is! Map) return;
 
         shopNo.text = address['shopNo'] ?? '';
         street.text = address['street'] ?? '';
@@ -49,6 +53,7 @@ class ShopLocationController extends GetxController {
         longitude.value = address['longitude']?.toDouble() ?? 0.0;
       }
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         "Error",
         "Failed to load location: $e",
@@ -61,6 +66,11 @@ class ShopLocationController extends GetxController {
   }
 
   Future<void> updateLocation() async {
+    if (isClosed) return;
+    if (!validDocumentId(shopId) || UserGlobal.instance.shopId != shopId) {
+      Get.snackbar('Shop unavailable', 'Reopen your dashboard and try again.');
+      return;
+    }
     // Basic validation
     if (shopNo.text.trim().isEmpty ||
         street.text.trim().isEmpty ||
@@ -89,10 +99,12 @@ class ShopLocationController extends GetxController {
         'longitude': longitude.value,
       };
 
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       await FirebaseFirestore.instance.collection('shops').doc(shopId).update({
         'address': updatedAddress,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       ShopGlobal.instance.updateAddress(updatedAddress);
       ShopGlobal.instance.refreshCurrentShop();
 
@@ -103,6 +115,7 @@ class ShopLocationController extends GetxController {
         colorText: Colors.white,
       );
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         "Error",
         "Failed to update location: $e",

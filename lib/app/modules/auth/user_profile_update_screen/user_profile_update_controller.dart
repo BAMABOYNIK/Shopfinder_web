@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -119,14 +120,19 @@ class UserProfileUpdateController extends GetxController {
       lastDate: DateTime.now(),
     );
 
-    if (picked != null) {
+    if (!isClosed && picked != null) {
       dobController.text = DateFormat('yyyy-MM-dd').format(picked);
     }
   }
 
   // ── Main Update Function ───────────────────────────────────────
   Future<void> updateProfile(BuildContext context) async {
-    if (!formKey.currentState!.validate()) return;
+    if (isClosed || isLoading.value || formKey.currentState?.validate() != true) return;
+    final uid = user.userId;
+    if (!validDocumentId(uid)) {
+      Get.snackbar('Sign in required', 'Please sign in to update your profile.');
+      return;
+    }
 
     isLoading.value = true;
 
@@ -155,6 +161,7 @@ class UserProfileUpdateController extends GetxController {
         }
       }
 
+      if (isClosed || uid != user.userId) return;
       // 2. Prepare data to update
       final Map<String, dynamic> updatedData = {
         'fullName': fullNameController.text.trim(),
@@ -172,7 +179,8 @@ class UserProfileUpdateController extends GetxController {
       };
 
       // 3. Update Firestore
-      await firestoreService.updateUser(user.userId!, updatedData);
+      await firestoreService.updateUser(uid, updatedData);
+      if (isClosed || uid != user.userId) return;
       // In your controller after successful Firestore update
       UserGlobal.instance.updateFullName(fullNameController.text.trim());
       UserGlobal.instance.updateDob(dobController.text.trim());
@@ -187,6 +195,7 @@ class UserProfileUpdateController extends GetxController {
 
       // Very important:
       UserGlobal.instance.refreshCurrentUser();
+      if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
       Navigator.of(context).pop();
       Get.snackbar(
         'Success',

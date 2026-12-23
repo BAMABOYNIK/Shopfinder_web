@@ -1,0 +1,198 @@
+[
+  {
+    "file": "lib/app/bootstrap/app_bootstrap.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/models/user_model.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/customer_engagement_service.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/firebase_auth_service.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/firestore_service.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/product_video_service.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/shop_collection_service.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/user_global.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/auth/login_screen/login_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/auth/login_screen/login_screen_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/auth/user_profile_update_screen/user_profile_update_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/auth/user_registration_screen/user_registration_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/auth/user_registration_screen/user_registration_page.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/change_password_screen/change_password_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/customer_product_details_screen/customer_product_details_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/customer_profile_view/customer_profile_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/redeem_request_screen/redeem_request_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/referral_services_screen/referral_services_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/referral_services_screen/referral_services_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/wallet_debit/wallet_debit_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/wallet_debit/wallet_withdraw_sheet.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/wallet_debit2/wallet_debit_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/customer/wallet_debit2/wallet_withdraw_sheet.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shop_recharge/recharge_page.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/add_product/add_product_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/add_product/add_product_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/create_shop/create_shop_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/create_shop/create_shop_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_dashboard/shop_dashboard_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_follower_notifications/shop_follower_notification_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_follower_notifications/shop_follower_notification_sheet.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_gallery/shop_gallery_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_gallery/shop_gallery_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_insight/shop_insight_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_insight/shop_insight_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_location/shop_location_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_location/shop_location_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_timing/shop_timing_controller.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/shop_timing/shop_timing_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/view_shop_profile/edit_shop_profile_screen.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/widgets/add_banner_bottom_sheet.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/routes/app_routes.dart",
+    "created": false
+  },
+  {
+    "file": "lib/main.dart",
+    "created": false
+  },
+  {
+    "file": "lib/app/data/services/session_sign_out.dart",
+    "created": true
+  },
+  {
+    "file": "lib/app/utils/document_id.dart",
+    "created": true
+  },
+  {
+    "file": "lib/app/widgets/form_controller_state.dart",
+    "created": true
+  },
+  {
+    "file": "lib/app/widgets/shop_unavailable.dart",
+    "created": true
+  },
+  {
+    "file": "test/stability_test.dart",
+    "created": true
+  }
+]

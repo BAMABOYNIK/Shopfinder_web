@@ -1,4 +1,6 @@
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
+import 'package:shopfinder/app/widgets/shop_unavailable.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -14,6 +16,7 @@ class ShopInsightScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!validDocumentId(controller.shopId)) return const ShopUnavailable();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Insights'),

@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 class WalletDebitController extends GetxController {
-  final String uid = FirebaseAuth.instance.currentUser!.uid;
+  final String uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  bool get _active => !isClosed && validDocumentId(uid) &&
+      FirebaseAuth.instance.currentUser?.uid == uid;
 
   final amountController = TextEditingController();
   final upiController = TextEditingController();
@@ -42,9 +45,16 @@ class WalletDebitController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    if (!_active) return;
     _listenWallet();
     _listenSettings();
     _listenSavedMethods();
+  }
+
+  void _onWalletError(Object error) {
+    if (!_active) return;
+    availableBalance.value = 0;
+    Get.snackbar('Wallet unavailable', 'Close and reopen the wallet to retry.');
   }
 
   void _listenWallet() {
@@ -53,13 +63,14 @@ class WalletDebitController extends GetxController {
         .doc(uid)
         .snapshots()
         .listen((doc) {
+      if (!_active) return;
       final data = doc.data() ?? {};
       walletBalance.value = (data['walletBalance'] ?? 0).toDouble();
       availableBalance.value =
           (data['availableWalletBalance'] ?? data['walletBalance'] ?? 0)
               .toDouble();
       lockedBalance.value = (data['lockedWalletBalance'] ?? 0).toDouble();
-    });
+    }, onError: _onWalletError);
   }
 
   void _listenSettings() {
@@ -68,6 +79,7 @@ class WalletDebitController extends GetxController {
         .doc('default')
         .snapshots()
         .listen((doc) {
+      if (!_active) return;
       final data = doc.data() ?? {};
       minWithdraw.value = (data['minWithdrawAmount'] ?? 100).toDouble();
       autoLimit.value = (data['autoPayoutLimit'] ?? 500).toDouble();
@@ -77,7 +89,7 @@ class WalletDebitController extends GetxController {
           (data['maxWithdrawalsPerMonth'] ?? 3).toInt();
       maxBeneficiaries.value =
           (data['maxActiveBeneficiaries'] ?? 4).toInt();
-    });
+    }, onError: _onWalletError);
   }
 
   void _listenSavedMethods() {
@@ -88,6 +100,7 @@ class WalletDebitController extends GetxController {
         .where('active', isEqualTo: true)
         .snapshots()
         .listen((snapshot) {
+      if (!_active) return;
       final values = snapshot.docs.map((doc) {
         return <String, dynamic>{'id': doc.id, ...doc.data()};
       }).where((method) => method['type'] == 'bank').toList()
@@ -117,7 +130,7 @@ class WalletDebitController extends GetxController {
             values.first;
         selectSavedMethod(defaultMethod['id'] as String);
       }
-    });
+    }, onError: _onWalletError);
   }
 
   Map<String, dynamic>? get selectedMethod => savedMethods.firstWhereOrNull(
@@ -168,6 +181,7 @@ class WalletDebitController extends GetxController {
   }
 
   Future<void> verifyAndSavePayoutMethod() async {
+    if (!_active) return;
     if (savedMethods.length >= maxBeneficiaries.value) {
       Get.snackbar(
         'Beneficiary limit reached',
@@ -220,6 +234,7 @@ class WalletDebitController extends GetxController {
       final result = await FirebaseFunctions.instance
           .httpsCallable('savePayoutMethod')
           .call(payload);
+      if (!_active) return;
       final data = Map<String, dynamic>.from(result.data as Map);
       selectedMethodId.value =
           (data['methodId'] ?? data['beneficiaryId'] ?? '').toString();
@@ -252,6 +267,7 @@ class WalletDebitController extends GetxController {
   }
 
   Future<void> setDefaultMethod(String methodId) async {
+    if (!_active) return;
     try {
       isManagingMethod.value = true;
       await FirebaseFunctions.instance
@@ -266,6 +282,7 @@ class WalletDebitController extends GetxController {
   }
 
   Future<void> deleteMethod(String methodId) async {
+    if (!_active) return;
     final confirmed = await Get.dialog<bool>(
           AlertDialog(
             title: const Text('Delete beneficiary?'),
@@ -301,6 +318,7 @@ class WalletDebitController extends GetxController {
   }
 
   Future<void> submitWithdrawal() async {
+    if (!_active) return;
     final amount = double.tryParse(amountController.text.trim()) ?? 0;
     if (amount < minWithdraw.value) {
       Get.snackbar(
@@ -332,6 +350,7 @@ class WalletDebitController extends GetxController {
         'amount': amount,
         'savedMethodId': selectedMethodId.value,
       });
+      if (!_active) return;
       final data = Map<String, dynamic>.from(result.data as Map);
       amountController.clear();
       Get.back();

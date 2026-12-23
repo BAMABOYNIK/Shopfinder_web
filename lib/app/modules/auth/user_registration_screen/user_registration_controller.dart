@@ -62,7 +62,7 @@ class UserRegistrationController extends GetxController {
         child: child!,
       ),
     );
-    if (picked != null) {
+    if (!isClosed && picked != null) {
       final formatted = DateFormat('dd/MM/yyyy').format(picked);
       dob.value = formatted;
       dobController.text = formatted;
@@ -90,7 +90,7 @@ class UserRegistrationController extends GetxController {
     isCheckingReferral.value = true;
     referralError.value = '';
     final referrerInfo = await ReferralService.getReferrerInfo(normalized);
-    if (validationVersion != _referralValidationVersion ||
+    if (isClosed || validationVersion != _referralValidationVersion ||
         referralController.text.trim().toUpperCase() != normalized) {
       return;
     }

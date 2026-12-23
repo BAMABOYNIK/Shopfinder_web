@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import '../../../widgets/web_product_crop_dialog.dart';
 import '../../../widgets/product_video_recorder.dart';
+import 'package:shopfinder/app/data/services/user_global.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/add_product/add_product_controller.dart
 import '../../../data/models/shop_category_request.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -22,6 +24,10 @@ import '../../../data/services/storage_service.dart';
 import '../../../data/services/product_video_service.dart';
 
 class AddProductController extends GetxController {
+  final String _shopId = ShopGlobal.instance.shopId;
+  bool get _activeShop => !isClosed && validDocumentId(_shopId) &&
+      _shopId == ShopGlobal.instance.shopId && _shopId == UserGlobal.instance.shopId;
+
   final formKey = GlobalKey<FormState>();
   final RxBool isLoading = false.obs; // Now accepts RxBool instead of bool
   final ImagePicker picker = ImagePicker();
@@ -40,6 +46,14 @@ class AddProductController extends GetxController {
 
   // Dynamic Category Fields
   final selectedCategory = Rxn<Map<String, dynamic>>();
+  // Keep removed fields alive until their widgets have unmounted.
+  final _ownedFields = <TextEditingController>{};
+  TextEditingController newAttributeField() {
+    final field = TextEditingController();
+    _ownedFields.add(field);
+    return field;
+  }
+
   final categorySpecific = <String, dynamic>{}.obs; // Must trigger rebuild
 
   // Shop-specific merchandising collections created by each shopkeeper.
@@ -70,7 +84,7 @@ class AddProductController extends GetxController {
 
   Future<void> loadVideoQuota() async {
     final shopId = ShopGlobal.instance.shopId;
-    if (shopId.isEmpty) return;
+    if (!_activeShop) return;
     try {
       final quota = await ProductVideoService.getQuota(shopId);
       videoUsed.value = quota.used;
@@ -150,7 +164,7 @@ class AddProductController extends GetxController {
   Future<void> deleteProductVideo() async {
     final id = originalProduct?.productId;
     final shopId = ShopGlobal.instance.shopId;
-    if (id == null || id.isEmpty || shopId.isEmpty) return;
+    if (!_activeShop || id == null || !validDocumentId(id)) return;
     videoBusy.value = true;
     try {
       await ProductVideoService.remove(shopId: shopId, productId: id);
@@ -168,6 +182,7 @@ class AddProductController extends GetxController {
   Future<bool> _saveSelectedVideo(String savedProductId) async {
     final video = selectedVideo.value;
     if (video == null) return true;
+    if (!_activeShop || !validDocumentId(savedProductId)) return false;
     try {
       Get.snackbar('Uploading video','Keep this screen open until your video is saved.');
       currentVideoUrl.value = await ProductVideoService.save(
@@ -221,7 +236,7 @@ class AddProductController extends GetxController {
 
   Future<bool> _canCreateAnotherProduct() async {
     final shopId = ShopGlobal.instance.shopId;
-    if (shopId == null || shopId.isEmpty) return false;
+    if (!_activeShop) return false;
 
     try {
       final shopDoc = await FirebaseFirestore.instance
@@ -232,6 +247,7 @@ class AddProductController extends GetxController {
       }
       final quota = ShopProductQuota.fromShopData(shopDoc.data()!);
       final used = await quota.usageIfPossiblyFull(shopId,shopDoc.data());
+      if (!_activeShop) return false;
       if (used != null && used >= quota.limit) {
         await showProductLimitDialog(shopId: shopId, used: used, quota: quota);
         return false;
@@ -305,7 +321,7 @@ class AddProductController extends GetxController {
       if (_isArrayField(field)) {
         categorySpecific[field] = <String>[].obs;
       } else {
-        categorySpecific[field] = TextEditingController();
+        categorySpecific[field] = newAttributeField();
       }
     }
   }
@@ -314,7 +330,7 @@ class AddProductController extends GetxController {
 
   Future<void> loadShopCollections() async {
     final shopId = ShopGlobal.instance.shopId;
-    if (shopId == null || shopId.isEmpty) return;
+    if (!_activeShop) return;
 
     try {
       collectionsLoading.value = true;
@@ -491,7 +507,7 @@ class AddProductController extends GetxController {
       if (_isArrayField(field)) {
         categorySpecific[field] = <String>[].obs;
       } else {
-        categorySpecific[field] = TextEditingController();
+        categorySpecific[field] = newAttributeField();
       }
     }
     categorySpecific.refresh(); // THIS IS THE FIX!
@@ -660,8 +676,12 @@ class AddProductController extends GetxController {
   }
 
   Future<void> addProduct() async {
-    if (!formKey.currentState!.validate()) return;
-    if (!await _canCreateAnotherProduct()) return;
+    if (isClosed || isLoading.value || formKey.currentState?.validate() != true) return;
+    if (!_activeShop || (isEditMode.value && !validDocumentId(productId))) {
+      Get.snackbar('Shop unavailable', 'Reopen your shop and try again.');
+      return;
+    }
+    if (!await _canCreateAnotherProduct() || !_activeShop) return;
     if (selectedCategory.value == null) {
       Get.snackbar("Error", "Please select a category");
       return;
@@ -674,20 +694,22 @@ class AddProductController extends GetxController {
     isLoading.value = true;
 
     try {
-      if (!await _validateVideoBeforeSubmit() || isClosed) return;
+      if (!await _validateVideoBeforeSubmit() || !_activeShop) return;
       final String productId =
           await FirestoreService().generateUniqueProductId();
 
-      print("product id $productId");
+      if (!_activeShop) return;
 
       final mainUrl = await StorageService.uploadProductMainImage(
         mainImage.value!,
         productId,
       );
+      if (!_activeShop) return;
       final galleryUrls = await StorageService.uploadBatch(
         galleryImages,
         (f) => StorageService.uploadProductGalleryImage(f, productId),
       );
+      if (!_activeShop) return;
 
       final general = {
         'brand': brand.text,
@@ -730,7 +752,9 @@ class AddProductController extends GetxController {
       );
 
       await FirestoreService().createProduct(product);
+      if (!_activeShop) return;
       final videoOk = await _saveSelectedVideo(productId);
+      if (!_activeShop) return;
       if (videoOk) Get.snackbar("Success", "Product added!", backgroundColor: Colors.green);
       Get.offAllNamed(
         AppRoutes.shopDashboard,
@@ -746,7 +770,11 @@ class AddProductController extends GetxController {
   }
 
   Future<void> submitProduct() async {
-    if (!formKey.currentState!.validate()) return;
+    if (isClosed || isLoading.value || formKey.currentState?.validate() != true) return;
+    if (!_activeShop || (isEditMode.value && !validDocumentId(productId))) {
+      Get.snackbar('Shop unavailable', 'Reopen your shop and try again.');
+      return;
+    }
     if (selectedCategory.value == null) {
       Get.snackbar("Error", "Please select a category");
       return;
@@ -760,7 +788,7 @@ class AddProductController extends GetxController {
     isLoading.value = true;
 
     try {
-      if (!await _validateVideoBeforeSubmit() || isClosed) return;
+      if (!await _validateVideoBeforeSubmit() || !_activeShop) return;
       if (isEditMode.value) {
         // UPDATE existing product
         String? newMainUrl = currentMainImageUrl.value;
@@ -777,9 +805,11 @@ class AddProductController extends GetxController {
             galleryImages,
             (f) => StorageService.uploadProductGalleryImage(f, productId),
           );
+          if (!_activeShop) return;
           newGalleryUrls.addAll(uploaded);
         }
 
+        if (!_activeShop) return;
         final updateData = {
           'productName': productName.text.trim(),
           'categoryId': selectedCategory.value!['categoryId'],
@@ -813,7 +843,9 @@ class AddProductController extends GetxController {
         };
 
         await FirestoreService().updateProduct(productId, updateData);
+        if (!_activeShop) return;
         final videoOk = await _saveSelectedVideo(productId);
+        if (!_activeShop) return;
 
         if (videoOk) Get.snackbar(
           "Success",
@@ -827,20 +859,23 @@ class AddProductController extends GetxController {
       );
       } else {
         // ====================== ADD MODE ======================
-        if (!await _canCreateAnotherProduct()) return;
+        if (!await _canCreateAnotherProduct() || !_activeShop) return;
 
         final String productId =
             await FirestoreService().generateUniqueProductId();
 
+        if (!_activeShop) return;
         final mainUrl = await StorageService.uploadProductMainImage(
           mainImage.value!,
           productId,
         );
+        if (!_activeShop) return;
 
         final galleryUrls = await StorageService.uploadBatch(
           galleryImages,
           (f) => StorageService.uploadProductGalleryImage(f, productId),
         );
+        if (!_activeShop) return;
 
         final general = {
           'brand': brand.text.trim(),
@@ -883,7 +918,9 @@ class AddProductController extends GetxController {
         );
 
         await FirestoreService().createProduct(product);
+        if (!_activeShop) return;
         final videoOk = await _saveSelectedVideo(productId);
+        if (!_activeShop) return;
         if (videoOk) Get.snackbar(
           "Success",
           "Product added successfully!",
@@ -904,28 +941,7 @@ class AddProductController extends GetxController {
   }
 
   @override
-  void dispose() {
-    productName.clear();
-    brand.clear();
-    weight.clear();
-    unit.clear();
-    description.clear();
-    expiryDate.clear();
-    mrp.clear();
-    sellingPrice.clear();
-
-    selectedCategory.value = null;
-    mainImage.value = null;
-    galleryImages.clear();
-    selectedVideo.value = null;
-    currentVideoUrl.value = '';
-    currentMainImageUrl.value = '';
-    currentGalleryUrls.clear();
-    categorySpecific.clear();
-    inStock.value = true;
-    isSpecialItem.value = false;
-
-    // Dispose controllers
+  void onClose() {
     productName.dispose();
     brand.dispose();
     weight.dispose();
@@ -935,10 +951,10 @@ class AddProductController extends GetxController {
     mrp.dispose();
     sellingPrice.dispose();
 
-    for (var value in categorySpecific.values) {
-      if (value is TextEditingController) value.dispose();
+    for (final field in _ownedFields) {
+      field.dispose();
     }
-
-    super.dispose();
+    _ownedFields.clear();
+    super.onClose();
   }
 }

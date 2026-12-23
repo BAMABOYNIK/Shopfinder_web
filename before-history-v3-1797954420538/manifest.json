@@ -1,0 +1,34 @@
+[
+  {
+    "file": "lib/app/modules/customer/customer_engagement/customer_engagement_screen.dart",
+    "added": false
+  },
+  {
+    "file": "lib/app/modules/customer/redeem_request_screen/redeem_request_controller.dart",
+    "added": false
+  },
+  {
+    "file": "lib/app/modules/shop_recharge/recharge_page.dart",
+    "added": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/order_requests/order_requests_screen.dart",
+    "added": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/product_enquiries/product_enquiries_screen.dart",
+    "added": false
+  },
+  {
+    "file": "lib/app/modules/shopkeeper/product_enquiries/product_enquiry_analytics_controller.dart",
+    "added": false
+  },
+  {
+    "file": "lib/app/widgets/live_history.dart",
+    "added": true
+  },
+  {
+    "file": "test/live_history_test.dart",
+    "added": true
+  }
+]

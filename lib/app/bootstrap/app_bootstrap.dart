@@ -12,18 +12,23 @@ import '../../firebase_options.dart';
 class AppBootstrap {
   AppBootstrap._();
 
+  /// Route otherwise unhandled platform errors through Flutter's existing
+  /// reporting pipeline. Preserve any handler installed by the host.
+  static void installErrorHandlers() {
+    PlatformDispatcher.instance.onError ??= (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'uncaught asynchronous error',
+      ));
+      return true;
+    };
+  }
+
   static Future<void> initialize() async {
     WidgetsFlutterBinding.ensureInitialized();
 
-    FlutterError.onError = (details) {
-      FlutterError.presentError(details);
-      debugPrint('Flutter error: ${details.exceptionAsString()}');
-    };
-
-    PlatformDispatcher.instance.onError = (error, stack) {
-      debugPrint('Uncaught platform error: $error\n$stack');
-      return true;
-    };
+    installErrorHandlers();
 
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,

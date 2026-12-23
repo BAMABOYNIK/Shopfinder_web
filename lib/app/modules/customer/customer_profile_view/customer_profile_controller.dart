@@ -3,8 +3,7 @@ import 'package:get/get.dart';
 import 'package:shopfinder/app/data/services/shop_global.dart';
 import 'package:shopfinder/app/modules/customer/become_shopkeeper_screen/become_shopkeeper_screen.dart';
 
-import '../../../data/services/firebase_auth_service.dart';
-import '../../../data/services/hive_service.dart';
+import '../../../data/services/session_sign_out.dart';
 import '../../../data/services/user_global.dart';
 import '../../../routes/app_routes.dart';
 import '../customer_widgets/login_prompt_bottom_sheet.dart';
@@ -54,8 +53,7 @@ class CustomerProfileController extends GetxController {
   }
 
   void becomeShopkeeper() {
-    if (UserGlobal.instance.shopId == null ||
-        UserGlobal.instance.shopId!.isEmpty) {
+    if (UserGlobal.instance.shopId == null) {
       Get.to(BecomeShopkeeperScreen());
       // Get.toNamed(AppRoutes.shopRegistration);
     }
@@ -83,7 +81,10 @@ class CustomerProfileController extends GetxController {
     Get.toNamed(AppRoutes.loginScreen);
   }
 
+  bool _signingOut = false;
+
   void logout() {
+    if (_signingOut || Get.isDialogOpen == true) return;
     Get.defaultDialog(
       title: "Logout",
       middleText: "Are you sure you want to logout?",
@@ -94,21 +95,17 @@ class CustomerProfileController extends GetxController {
       barrierDismissible: false,
       // Prevent closing by tapping outside
       onConfirm: () async {
-        await FirebaseAuthService().logout();
-        // 1. Clear user/shop data
-        UserGlobal.instance.clear();
-        ShopGlobal.instance.clear();
-        await HiveService.clearCustomer();
-        await HiveService.clearShopkeeper();
-        // 2. Close dialog safely using GetX (never use Navigator.pop here)
-        Get.back();
-
-        // 3. Delay navigation until dialog is fully closed + frame settled
-        Future.delayed(const Duration(milliseconds: 100), () {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_signingOut) return;
+        _signingOut = true;
+        try {
+          if (await SessionSignOut.run()) {
             Get.offAllNamed(AppRoutes.loginScreen);
-          });
-        });
+          } else {
+            Get.snackbar('Sign out failed', 'Please try again.');
+          }
+        } finally {
+          _signingOut = false;
+        }
       },
       onCancel: () {
         // Optional: do nothing or show toast

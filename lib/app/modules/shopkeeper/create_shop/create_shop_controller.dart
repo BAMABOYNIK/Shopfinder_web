@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/create_shop/create_shop_controller.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -72,6 +73,11 @@ class CreateShopController extends GetxController {
     shopDescription.dispose();
     subCategory.dispose();
     otherName.dispose();
+    shopNo.dispose();
+    street.dispose();
+    area.dispose();
+    city.dispose();
+    pincode.dispose();
 
     super.onClose();
   }
@@ -403,6 +409,12 @@ class CreateShopController extends GetxController {
   }
 
   Future<void> createShop() async {
+    if (isClosed || isLoading.value) return;
+    final ownerId = UserGlobal.instance.userId;
+    if (!validDocumentId(ownerId)) {
+      Get.snackbar('Sign in required', 'Please sign in to create a shop.');
+      return;
+    }
     // Final validation
     if (!_validateStep1() ||
         !_validateStep2() ||
@@ -432,6 +444,7 @@ class CreateShopController extends GetxController {
         (file) => StorageService.uploadShopBanner(file, shopId),
       );
 
+      if (isClosed || ownerId != UserGlobal.instance.userId) return;
       final categories = selectedCategories.toList();
       var needsReview = false;
       if (useOther.value) {
@@ -446,10 +459,11 @@ class CreateShopController extends GetxController {
           categories.add(existing);
         }
       }
+      if (isClosed || ownerId != UserGlobal.instance.userId) return;
       // Create ShopModel instance
       final shop = ShopModel(
         shopId: shopId,
-        ownerId: UserGlobal.instance.userId,
+        ownerId: ownerId,
         referredBy: UserGlobal.instance.referredBy,
         referredByUserId: UserGlobal.instance.referredByUserId,
         shopName: shopName.text.trim(),
@@ -503,15 +517,17 @@ class CreateShopController extends GetxController {
       // Update user with shopId
       await FirebaseFirestore.instance
           .collection('users')
-          .doc(UserGlobal.instance.userId)
+          .doc(ownerId)
           .update({'shopId': shopId});
 
+      if (ownerId != UserGlobal.instance.userId) return;
       UserGlobal.instance.updateShopId(shopId);
 
       // Start the one-time activation guide for a newly created shop.
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('shop_activation_guide_$shopId', true);
 
+      if (isClosed || ownerId != UserGlobal.instance.userId) return;
       Get.offAllNamed(AppRoutes.shopDashboard);
       Get.snackbar(
         "Success",

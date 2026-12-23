@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/live_history.dart';
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
 
 import 'package:flutter/material.dart';
@@ -135,53 +136,13 @@ class OrderRequestsScreen extends GetView<OrderRequestsController> {
             ),
           ),
           Expanded(
-            child: StreamBuilder<List<OrderRequestModel>>(
-              stream: controller.orders,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Text(
-                      'Unable to load orders: ${snapshot.error}',
-                    ),
-                  );
-                }
-
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(),
-                  );
-                }
-
-                final allOrders =
-                    snapshot.data ?? const <OrderRequestModel>[];
-
-                final filteredOrders = selectedStatus == 'all'
-                    ? allOrders
-                    : allOrders
-                    .where(
-                      (order) => order.status == selectedStatus,
-                )
-                    .toList();
-
-                if (filteredOrders.isEmpty) {
-                  return const Center(
-                    child: Text('No orders in this section.'),
-                  );
-                }
-
-                return ListView.separated(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: filteredOrders.length,
-                  separatorBuilder: (_, __) =>
-                  const SizedBox(height: 10),
-                  itemBuilder: (_, index) {
-                    return _OrderCard(
-                      order: filteredOrders[index],
-                      controller: controller,
-                    );
-                  },
-                );
-              },
+            child: liveHistory(
+              collection: 'orderRequests', field: 'shopOwnerId', owner: controller.uid,
+              filter: selectedStatus,
+              matches: (d) => selectedStatus == 'all' ||
+                  (d.data()['status'] ?? 'confirmed').toString() == selectedStatus,
+              empty: const Center(child: Text('No orders in this section.')),
+              card: (d) => _OrderCard(order: OrderRequestModel.fromDoc(d), controller: controller),
             ),
           ),
         ],

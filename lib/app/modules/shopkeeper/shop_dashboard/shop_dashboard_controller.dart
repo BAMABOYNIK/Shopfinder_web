@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'dashboard_feed.dart';
 import 'dart:async';
 
@@ -10,11 +11,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../data/models/product_model.dart';
 import '../../../data/models/shop_collection_model.dart';
 import '../../../data/models/shop_model.dart';
-import '../../../data/services/firebase_auth_service.dart';
+import '../../../data/services/session_sign_out.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/product_quota_service.dart';
 
-import '../../../data/services/hive_service.dart';
 import '../../../data/services/shop_collection_service.dart';
 import '../../../data/services/shop_global.dart';
 import '../../../data/services/user_global.dart';
@@ -26,7 +26,11 @@ class ShopDashboardController extends GetxController {
   Map<String,dynamic> shopFields = const {};
   late final _feed = DashboardFeed<Map<String,dynamic>>(
     subscribe: (id) => FirebaseFirestore.instance.collection('shops').doc(id)
-        .snapshots().map((doc) => doc.data()),
+        .snapshots().map((doc) {
+          final data = doc.data();
+          if (data == null || UserGlobal.instance.shopId != id) return null;
+          return <String, dynamic>{...data, 'shopId': doc.id};
+        }),
     apply: (data) {
       shopFields = data ?? const {};
       if (data == null) {
@@ -381,6 +385,7 @@ class ShopDashboardController extends GetxController {
   @override
   void onReady() {
     super.onReady();
+    if (isClosed) return;
     checkAndRedirectIfNoShop();
     listenToShop();
     watchCollections();
@@ -602,7 +607,7 @@ class ShopDashboardController extends GetxController {
           .where((doc) => ShopProductQuota.isListedProduct(doc.data()))
           .toList();
       recentProducts.assignAll(
-        listedDocs.map((doc) => ProductModel.fromMap(doc.data())),
+        listedDocs.map((doc) => ProductModel.fromMap({...doc.data(), 'productId': doc.id})),
       );
 
       totalProducts.value = listedDocs.length;
@@ -623,7 +628,7 @@ class ShopDashboardController extends GetxController {
     if (!_feed.active(ownerShop) || UserGlobal.instance.shopId != ownerShop) return;
     final version = _catalogueVersion;
     try {
-      final doc = await FirebaseFirestore.instance.collection('products').doc(id).get();
+      final doc = await FirebaseFirestore.instance.collection('products').doc(requireDocumentId(id)).get();
       if (!_feed.active(ownerShop) || UserGlobal.instance.shopId != ownerShop ||
           version != _catalogueVersion) return;
       final data = doc.data();
@@ -633,7 +638,7 @@ class ShopDashboardController extends GetxController {
         await loadProducts();
         return;
       }
-      recentProducts[index] = ProductModel.fromMap(data);
+      recentProducts[index] = ProductModel.fromMap({...data, 'productId': doc.id});
       activeProducts.value = recentProducts.where(
           (item) => item.generalAttributes?['inStock'] == true).length;
       outOfStock.value = recentProducts.length - activeProducts.value;
@@ -722,7 +727,7 @@ class ShopDashboardController extends GetxController {
     try {
       await FirebaseFirestore.instance
           .collection('products')
-          .doc(product.productId)
+          .doc(requireDocumentId(product.productId))
           .update({
         'collectionId': _nullableCollectionId(collectionId),
         'subCollectionId': _nullableCollectionId(subCollectionId),
@@ -941,11 +946,11 @@ class ShopDashboardController extends GetxController {
 
     if (confirmed != true) return;
 
-    await FirebaseAuthService().logout();
-    UserGlobal.instance.clear();
-    ShopGlobal.instance.clear();
-    await HiveService.clearCustomer();
-    await HiveService.clearShopkeeper();
+    if (isClosed) return;
+    if (!await SessionSignOut.run()) {
+      Get.snackbar('Sign out failed', 'Please try again.');
+      return;
+    }
     Get.offAllNamed(AppRoutes.loginScreen);
   }
 

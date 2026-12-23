@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 class UserModel {
   final String userId;
   final String? fullName;
@@ -53,7 +54,9 @@ class UserModel {
     role: map['role'],
     profileImage: map['profileImage'],
     address: map['address'],
-    shopId: map['shopId'],
+    shopId: map['shopId'] is String && validDocumentId(map['shopId'])
+        ? map['shopId'] as String
+        : null,
     isVerified: map['isVerified'],
     isDeleted: map['is_deleted'],
     createdAt: map['createdAt'],

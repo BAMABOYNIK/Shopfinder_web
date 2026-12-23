@@ -46,6 +46,7 @@ class LoginScreenController extends GetxController {
   }
 
   Future<void> login() async {
+    if (isClosed || isLoading.value) return;
     final isValid = customerFormKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
@@ -55,6 +56,7 @@ class LoginScreenController extends GetxController {
 
     try {
       final user = await authService.login(email, password);
+      if (isClosed) return;
       if (user == null) {
         Get.snackbar('Login Failed', 'User profile not found.');
         return;
@@ -62,6 +64,7 @@ class LoginScreenController extends GetxController {
 
       if (user.isDeleted == true) {
         await authService.logout();
+        if (isClosed) return;
         Get.snackbar(
           'Account Suspended',
           'Your account has been deactivated. Please contact support for assistance.',
@@ -74,6 +77,7 @@ class LoginScreenController extends GetxController {
 
       if (user.isVerified == false) {
         await authService.logout();
+        if (isClosed) return;
         Get.snackbar(
           'Account Not Verified',
           'Your account is not verified yet. Please contact support to activate your account.',
@@ -92,9 +96,11 @@ class LoginScreenController extends GetxController {
 
       // A referral clicked before login must not reappear on the next launch.
       await ProductDeepLinkService.completeReferralLogin();
+      if (isClosed) return;
       UserGlobal.instance.setUser(user);
       Get.offAllNamed(AppRoutes.userBottomNavBar);
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         'Login Error',
         e.toString().replaceFirst('Exception: ', ''),
@@ -102,15 +108,28 @@ class LoginScreenController extends GetxController {
         colorText: Colors.white,
       );
     } finally {
-      isLoading.value = false;
+      if (!isClosed) isLoading.value = false;
     }
   }
 
   Future<void> googleLogin(bool isShopkeeper) async {
+    if (isClosed || isLoading.value) return;
+    isLoading.value = true;
+    try {
+      await _googleLogin(isShopkeeper);
+    } catch (_) {
+      if (!isClosed) Get.snackbar('Sign in failed', 'Please try again.');
+    } finally {
+      if (!isClosed) isLoading.value = false;
+    }
+  }
+
+  Future<void> _googleLogin(bool isShopkeeper) async {
     final response = await authService.loginWithGoogle(
       isShopkeeper ? 'shopkeeper' : 'customer',
     );
 
+    if (isClosed) return;
     if (!response.success || response.user == null) {
       Get.snackbar(
         'Google Login Failed',
@@ -124,6 +143,7 @@ class LoginScreenController extends GetxController {
     final UserModel user = response.user!;
     if (user.isDeleted == true || user.isVerified == false) {
       await authService.logout();
+      if (isClosed) return;
       Get.snackbar(
         'Account unavailable',
         user.isDeleted == true
@@ -134,11 +154,13 @@ class LoginScreenController extends GetxController {
     }
 
     await ProductDeepLinkService.completeReferralLogin();
+    if (isClosed) return;
     UserGlobal.instance.setUser(user);
     Get.offAllNamed(AppRoutes.userBottomNavBar);
   }
 
   void goToRegister(bool isShopkeeper) {
+    if (isClosed || isLoading.value) return;
     Get.toNamed(
       AppRoutes.registerUser,
       arguments: {

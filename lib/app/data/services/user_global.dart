@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 // user_global.dart
 import '../models/user_model.dart';
 
@@ -93,7 +94,7 @@ class UserGlobal {
     _role = user.role;
     _profileImage = user.profileImage;
     _address = user.address;
-    _shopId = user.shopId;
+    updateShopId(user.shopId);
     _isVerified = user.isVerified ?? true;
     _isDeleted = user.isDeleted ?? false;
     _createdAt = user.createdAt;
@@ -121,7 +122,7 @@ class UserGlobal {
 
   void updateAddress(Map<String, dynamic>? value) => _address = value;
 
-  void updateShopId(String? value) => _shopId = value;
+  void updateShopId(String? value) => _shopId = validDocumentId(value) ? value : null;
 
   void updateIsVerified(bool value) => _isVerified = value;
 

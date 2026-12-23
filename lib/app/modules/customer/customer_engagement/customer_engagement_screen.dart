@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/live_history.dart';
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
 
 import 'package:flutter/material.dart';
@@ -225,23 +226,11 @@ class _CustomerEnquiriesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return const Center(child: Text('Sign in to view your enquiries.'));
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('productEnquiries')
-          .where('userUid', isEqualTo: uid)
-          .orderBy('createdAt', descending: true)
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return Center(child: Text('Unable to load enquiries: ${snapshot.error}'));
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final items = snapshot.data!.docs.map(ProductEnquiryModel.fromDoc).toList();
-        if (items.isEmpty) return const Center(child: Text('You have not sent any product enquiries.'));
-        return ListView.separated(
-          padding: const EdgeInsets.all(12),
-          itemCount: items.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) {
-            final e = items[i];
+    return liveHistory(
+      collection: 'productEnquiries', field: 'userUid', owner: uid,
+      empty: const Center(child: Text('You have not sent any product enquiries.')),
+      card: (doc) {
+            final e = ProductEnquiryModel.fromDoc(doc);
             return Card(
               child: ListTile(
                 leading: ClipRRect(
@@ -260,8 +249,6 @@ class _CustomerEnquiriesTab extends StatelessWidget {
                 isThreeLine: true,
               ),
             );
-          },
-        );
       },
     );
   }

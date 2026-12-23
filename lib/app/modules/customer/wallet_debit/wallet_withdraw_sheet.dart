@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/form_controller_state.dart';
 /*import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -302,13 +303,11 @@ import 'package:get/get.dart';
 
 import 'wallet_debit_controller.dart';
 
-class WalletWithdrawSheet extends StatelessWidget {
+class WalletWithdrawSheet extends StatefulWidget {
   const WalletWithdrawSheet({super.key});
 
   static void show() {
-    if (Get.isRegistered<WalletDebitController>()) {
-      Get.delete<WalletDebitController>();
-    }
+    if (Get.isBottomSheetOpen == true) return;
     Get.bottomSheet(
       const WalletWithdrawSheet(),
       isScrollControlled: true,
@@ -335,8 +334,17 @@ class WalletWithdrawSheet extends StatelessWidget {
   }
 
   @override
+  State<WalletWithdrawSheet> createState() => _WalletWithdrawSheetState();
+}
+
+class _WalletWithdrawSheetState
+    extends FormControllerState<WalletWithdrawSheet, WalletDebitController> {
+  @override
+  WalletDebitController createController() => WalletDebitController();
+
+  @override
   Widget build(BuildContext context) {
-    final controller = Get.put(WalletDebitController());
+
 
     return SafeArea(
       child: AbsorbPointer(

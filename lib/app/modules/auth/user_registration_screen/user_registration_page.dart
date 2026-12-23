@@ -20,6 +20,7 @@ class UserRegistrationPage extends GetView<UserRegistrationController> {
 
     // Set initial referral code from deep link (if any)
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted || controller.isClosed) return;
       if (refCodeFromLink != null && refCodeFromLink.isNotEmpty) {
         controller.setInitialReferralCode(refCodeFromLink);
       }

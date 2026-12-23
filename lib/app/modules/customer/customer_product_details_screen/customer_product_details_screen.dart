@@ -19954,10 +19954,10 @@ class _CustomerProductDetailsScreenState
     String fulfilmentMethod = 'pickup';
     String selectedAction = 'enquiry';
     bool submitting = false;
-    final messageController = TextEditingController();
+    var message = '';
+    var messageRevision = 0;
 
-    try {
-      await showModalBottomSheet<void>(
+    await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -20043,7 +20043,8 @@ class _CustomerProductDetailsScreenState
                                   enabled: !submitting,
                                   onTap: () => setModalState(() {
                                     selectedAction = 'enquiry';
-                                    messageController.clear();
+                                    message = '';
+                                    messageRevision++;
                                   }),
                                 ),
                               ),
@@ -20056,7 +20057,8 @@ class _CustomerProductDetailsScreenState
                                   enabled: !submitting && controller.isInStock,
                                   onTap: () => setModalState(() {
                                     selectedAction = 'order';
-                                    messageController.clear();
+                                    message = '';
+                                    messageRevision++;
                                   }),
                                 ),
                               ),
@@ -20132,7 +20134,8 @@ class _CustomerProductDetailsScreenState
                         ),
                         const SizedBox(height: 16),
                         TextField(
-                          controller: messageController,
+                          key: ValueKey(messageRevision),
+                          onChanged: (value) => message = value,
                           enabled: !submitting,
                           minLines: 2,
                           maxLines: 4,
@@ -20164,15 +20167,15 @@ class _CustomerProductDetailsScreenState
                                   ? await controller.requestOrder(
                                 quantity: quantity,
                                 fulfilmentMethod: fulfilmentMethod,
-                                message: messageController.text,
+                                message: message,
                               )
                                   : await controller.submitEnquiry(
                                 quantity: quantity,
                                 fulfilmentMethod: fulfilmentMethod,
-                                message: messageController.text,
+                                message: message,
                               );
 
-                              if (!sheetContext.mounted) return;
+                              if (!sheetContext.mounted || ModalRoute.of(sheetContext)?.isCurrent != true) return;
                               if (id != null) {
                                 Navigator.of(sheetContext).pop();
                               } else {
@@ -20231,9 +20234,7 @@ class _CustomerProductDetailsScreenState
           );
         },
       );
-    } finally {
-      messageController.dispose();
-    }
+
   }
 
   Widget _sheetTabButton({

@@ -1,4 +1,5 @@
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/dashboard/shop_dashboard_screen.dart
 /*
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -20583,13 +20584,19 @@ class ShopDashboardScreen extends StatelessWidget {
 
                       if (confirm == true) {
                         try {
+                          final shopId = UserGlobal.instance.shopId;
+                          if (!validDocumentId(shopId) ||
+                              shopId != ShopGlobal.instance.shopId) {
+                            Get.snackbar('Shop unavailable', 'Reopen your dashboard.');
+                            return;
+                          }
                           // 1. Delete from Firebase Storage
                           await StorageService.deleteShopBanner(imageUrl);
 
                           // 2. Remove from Firestore shop document
                           await FirebaseFirestore.instance
                               .collection('shops')
-                              .doc(ShopGlobal.instance.shopId)
+                              .doc(shopId!)
                               .update({
                             'banners': FieldValue.arrayRemove([imageUrl]),
                           });
@@ -21170,7 +21177,7 @@ class ShopDashboardScreen extends StatelessWidget {
               Navigator.of(context).pop();
               Get.to(
                     () => PackageSelectionPage(
-                  shopId: UserGlobal.instance.shopId!,
+                  shopId: UserGlobal.instance.shopId ?? '',
                 ),
               );
             },

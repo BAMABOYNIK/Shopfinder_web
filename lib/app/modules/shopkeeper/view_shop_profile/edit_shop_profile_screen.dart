@@ -1,5 +1,6 @@
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
 
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -141,7 +142,7 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
     }
 
     final shopId = _shop.shopId;
-    if (shopId.isEmpty) {
+    if (!validDocumentId(shopId)) {
       Get.snackbar(
         'Shop not found',
         'Unable to update this shop profile.',
@@ -209,13 +210,14 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
 
   Future<void> _reloadShop() async {
     final shopId = _shop.shopId;
-    if (shopId.isEmpty) return;
+    if (!validDocumentId(shopId)) return;
 
     final doc = await _firestore.collection('shops').doc(shopId).get();
     final data = doc.data();
     if (data == null) return;
 
-    ShopGlobal.instance.setShop(ShopModel.fromMap(data));
+    if (!mounted || ShopGlobal.instance.shopId != shopId) return;
+    ShopGlobal.instance.setShop(ShopModel.fromMap({...data, 'shopId': doc.id}));
     if (mounted) setState(() {});
   }
 
@@ -252,7 +254,7 @@ class _EditShopProfileScreenState extends State<EditShopProfileScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true || !validDocumentId(_shop.shopId)) return;
 
     try {
       try {

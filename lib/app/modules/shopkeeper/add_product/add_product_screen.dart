@@ -1,4 +1,5 @@
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
+import 'package:shopfinder/app/widgets/form_controller_state.dart';
 // Revamped Add Product Screen UI (Structured, Informative, Section-wise Cards)
 // NOTE: Replace your AddProductScreen with this improved version.
 
@@ -15,8 +16,17 @@ import '../../../routes/app_routes.dart';
 import 'add_product_controller.dart';
 import '../../../widgets/product_video_player.dart';
 
-class AddProductScreen extends GetView<AddProductController> {
+class AddProductScreen extends StatefulWidget {
   const AddProductScreen({super.key});
+
+  @override
+  State<AddProductScreen> createState() => _AddProductScreenState();
+}
+
+class _AddProductScreenState
+    extends FormControllerState<AddProductScreen, AddProductController> {
+  @override
+  AddProductController createController() => AddProductController();
 
   @override
   Widget build(BuildContext context) {
@@ -926,7 +936,7 @@ class AddProductScreen extends GetView<AddProductController> {
   }
 
   void openAddFieldSheet(BuildContext context) {
-    final fieldName = TextEditingController();
+    final fieldName = controller.newAttributeField();
     final isArray = false.obs;
 
     Get.bottomSheet(
@@ -975,6 +985,7 @@ class AddProductScreen extends GetView<AddProductController> {
               CustomButton(
                 text: "Add",
                 onPressed: () {
+                  if (!mounted) return;
                   final name = fieldName.text.trim();
                   if (name.isEmpty) {
                     Get.snackbar("Error", "Enter attribute name");
@@ -987,7 +998,7 @@ class AddProductScreen extends GetView<AddProductController> {
                   if (isArray.value) {
                     controller.categorySpecific[name] = <String>[].obs;
                   } else {
-                    controller.categorySpecific[name] = TextEditingController();
+                    controller.categorySpecific[name] = controller.newAttributeField();
                   }
                   controller.categorySpecific.refresh();
                   Navigator.of(context).pop();

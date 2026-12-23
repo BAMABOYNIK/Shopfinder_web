@@ -1,3 +1,5 @@
+import 'package:shopfinder/app/utils/document_id.dart';
+import 'dart:async';
 /*
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -120,7 +122,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 class WalletDebitControlle extends GetxController {
-  final uid = FirebaseAuth.instance.currentUser!.uid;
+  final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  StreamSubscription? _wallet, _settings, _methods;
+  bool get _active => !isClosed && validDocumentId(uid) &&
+      FirebaseAuth.instance.currentUser?.uid == uid;
 
   final amountController = TextEditingController();
   final upiController = TextEditingController();
@@ -148,13 +153,14 @@ class WalletDebitControlle extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    if (!_active) return;
     _listenWallet();
     _listenSettings();
     _listenSavedMethods();
   }
 
   void _listenWallet() {
-    FirebaseFirestore.instance.collection('users').doc(uid).snapshots().listen((doc) {
+    _wallet = FirebaseFirestore.instance.collection('users').doc(uid).snapshots().listen((doc) {
       final data = doc.data() ?? {};
       walletBalance.value = (data['walletBalance'] ?? 0).toDouble();
       availableBalance.value =
@@ -164,7 +170,7 @@ class WalletDebitControlle extends GetxController {
   }
 
   void _listenSettings() {
-    FirebaseFirestore.instance
+    _settings = FirebaseFirestore.instance
         .collection('walletSettings')
         .doc('default')
         .snapshots()
@@ -177,7 +183,7 @@ class WalletDebitControlle extends GetxController {
   }
 
   void _listenSavedMethods() {
-    FirebaseFirestore.instance
+    _methods = FirebaseFirestore.instance
         .collection('users')
         .doc(uid)
         .collection('payoutMethods')
@@ -220,6 +226,7 @@ class WalletDebitControlle extends GetxController {
   }
 
   Future<void> verifyAndSavePayoutMethod() async {
+    if (!_active) return;
     try {
       isVerifying.value = true;
 
@@ -329,6 +336,7 @@ class WalletDebitControlle extends GetxController {
           .httpsCallable('createWithdrawRequest')
           .call(payload);
 
+      if (!_active) return;
       amountController.clear();
 
       Get.back();
@@ -421,6 +429,7 @@ class WalletDebitControlle extends GetxController {
           .httpsCallable('createWithdrawRequest')
           .call(payload);
 
+      if (!_active) return;
       amountController.clear();
 
       Get.back();
@@ -446,6 +455,7 @@ class WalletDebitControlle extends GetxController {
     }
   }*/
   Future<void> submitWithdrawal() async {
+    if (!_active) return;
     final amount = double.tryParse(amountController.text.trim()) ?? 0;
 
     if (amount < minWithdraw.value) {
@@ -509,6 +519,7 @@ class WalletDebitControlle extends GetxController {
           .httpsCallable('createWithdrawRequest')
           .call(payload);
 
+      if (!_active) return;
       amountController.clear();
       Get.back();
 
@@ -539,6 +550,9 @@ class WalletDebitControlle extends GetxController {
 
   @override
   void onClose() {
+    _wallet?.cancel();
+    _settings?.cancel();
+    _methods?.cancel();
     amountController.dispose();
     upiController.dispose();
     accountController.dispose();

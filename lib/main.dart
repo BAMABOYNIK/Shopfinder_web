@@ -1,3 +1,4 @@
+import 'app/bootstrap/app_bootstrap.dart';
 import 'app/data/services/web_upload_check.dart';
 import 'app/data/services/announcement_service.dart';
 import 'package:shopfinder/app/config/app_branding.dart';
@@ -25,6 +26,7 @@ import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppBootstrap.installErrorHandlers();
   WebUploadCheck.beforeFirebase();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 

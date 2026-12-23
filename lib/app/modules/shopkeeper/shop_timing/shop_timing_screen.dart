@@ -1,3 +1,5 @@
+import 'package:shopfinder/app/widgets/shop_unavailable.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/shop_timing/shop_timing_screen.dart
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -23,6 +25,7 @@ class ShopTimingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!validDocumentId(controller.shopId)) return const ShopUnavailable();
     return Scaffold(
       appBar: AppBar(
         title: const Text("Update Shop Timings"),

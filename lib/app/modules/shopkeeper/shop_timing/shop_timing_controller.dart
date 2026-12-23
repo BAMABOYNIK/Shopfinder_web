@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/shop_timing/shop_timing_controller.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -10,8 +11,7 @@ import '../../../utils/app_colors.dart';
 class ShopTimingController extends GetxController {
   final isLoading = false.obs;
   final weeklyTiming = <String, Map<String, dynamic>>{}.obs;
-  final String shopId =
-      UserGlobal.instance.shopId!; // Assumes shopId is set in UserGlobal
+  final String shopId = UserGlobal.instance.shopId ?? '';
 
   @override
   void onInit() {
@@ -39,6 +39,7 @@ class ShopTimingController extends GetxController {
   }
 
   Future<void> loadTimings() async {
+    if (isClosed || !validDocumentId(shopId)) return;
     isLoading.value = true;
     try {
       final shopDoc =
@@ -46,6 +47,7 @@ class ShopTimingController extends GetxController {
               .collection('shops')
               .doc(shopId)
               .get();
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       if (shopDoc.exists) {
         final data = shopDoc.data()!;
         if (data.containsKey('weeklyTiming')) {
@@ -59,6 +61,7 @@ class ShopTimingController extends GetxController {
         initWeeklyTiming();
       }
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         "Error",
         "Failed to load timings: $e",
@@ -72,12 +75,19 @@ class ShopTimingController extends GetxController {
   }
 
   Future<void> updateTimings() async {
+    if (isClosed) return;
+    if (!validDocumentId(shopId) || UserGlobal.instance.shopId != shopId) {
+      Get.snackbar('Shop unavailable', 'Reopen your dashboard and try again.');
+      return;
+    }
     isLoading.value = true;
     try {
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       await FirebaseFirestore.instance.collection('shops').doc(shopId).update({
         'weeklyTiming': weeklyTiming,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       ShopGlobal.instance.updateWeeklyTiming(weeklyTiming);
       ShopGlobal.instance.refreshCurrentShop();
       Get.snackbar(
@@ -87,6 +97,7 @@ class ShopTimingController extends GetxController {
         colorText: Colors.white,
       );
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         "Error",
         "Failed to update timings: $e",

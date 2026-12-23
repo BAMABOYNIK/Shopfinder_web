@@ -1,18 +1,24 @@
+import 'package:shopfinder/app/data/services/session_sign_out.dart';
+import 'package:shopfinder/app/widgets/form_controller_state.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../widgets/CustomTextField.dart';
-import '../../../data/services/firebase_auth_service.dart';
-import '../../../data/services/user_global.dart';
 import '../../../routes/app_routes.dart';
 import '../../../utils/app_colors.dart';
 import 'login_screen_controller.dart';
 
-class LoginScreen extends StatelessWidget {
-  LoginScreen({super.key});
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
 
-  final controller = Get.find<LoginScreenController>();
- // final controller = Get.put(LoginScreenController());
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState
+    extends FormControllerState<LoginScreen, LoginScreenController> {
+  @override
+  LoginScreenController createController() => LoginScreenController();
 
   @override
   Widget build(BuildContext context) {
@@ -417,16 +423,16 @@ class LoginScreen extends StatelessWidget {
                   child: TextButton(
                     onPressed: ()  async {
 
-                      // Sign out any previous account.
-                      await FirebaseAuthService().logout();
-
-                      // Clear previous user details.
-                      UserGlobal.instance.clear();
-
-                      // Open the app as a guest.
+                      if (controller.isLoading.value) return;
+                      controller.isLoading.value = true;
+                      final signedOut = await SessionSignOut.run();
+                      if (!mounted) return;
+                      controller.isLoading.value = false;
+                      if (!signedOut) {
+                        Get.snackbar('Sign out failed', 'Please try again.');
+                        return;
+                      }
                       Get.offAllNamed(AppRoutes.userBottomNavBar);
-
-                      // controller.guestLogin();
                     },
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.grey.shade700,

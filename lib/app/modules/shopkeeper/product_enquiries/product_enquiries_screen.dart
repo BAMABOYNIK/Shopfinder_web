@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/live_history.dart';
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
 
 import 'package:flutter/material.dart';
@@ -152,54 +153,14 @@ class ProductEnquiriesScreen extends GetView<ProductEnquiriesController> {
               ),
             ),
             Expanded(
-              child: StreamBuilder<List<ProductEnquiryModel>>(
-                stream: controller.enquiries,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Text(
-                        'Unable to load enquiries: ${snapshot.error}',
-                      ),
-                    );
-                  }
-
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(),
-                    );
-                  }
-
-                  final allItems =
-                      snapshot.data ?? const <ProductEnquiryModel>[];
-
-                  final filteredItems = selectedStatus == 'all'
-                      ? allItems
-                      : allItems
-                      .where(
-                        (item) => item.status == selectedStatus,
-                  )
-                      .toList();
-
-                  if (filteredItems.isEmpty) {
-                    return const Center(
-                      child: Text('No enquiries in this section.'),
-                    );
-                  }
-
-                  return ListView.separated(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: filteredItems.length,
-                    separatorBuilder: (_, __) =>
-                    const SizedBox(height: 10),
-                    itemBuilder: (_, index) {
-                      return _EnquiryCard(
-                        enquiry: filteredItems[index],
-                        controller: controller,
-                      );
-                    },
-                  );
-                },
-              ),
+              child: liveHistory(
+              collection: 'productEnquiries', field: 'shopOwnerId', owner: controller.uid,
+              filter: selectedStatus,
+              matches: (d) => selectedStatus == 'all' ||
+                  (d.data()['status'] ?? 'new').toString() == selectedStatus,
+              empty: const Center(child: Text('No enquiries in this section.')),
+              card: (d) => _EnquiryCard(enquiry: ProductEnquiryModel.fromDoc(d), controller: controller),
+            ),
             ),
           ],
         );

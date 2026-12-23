@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,7 +9,10 @@ import 'package:get/get.dart';
 import '../../../utils/app_helpers.dart';
 
 class RedeemRequestController extends GetxController {
-  final String currentUserUid = FirebaseAuth.instance.currentUser!.uid;
+  final String currentUserUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _balanceWatch;
+  bool get _active => !isClosed && validDocumentId(currentUserUid) &&
+      currentUserUid == FirebaseAuth.instance.currentUser?.uid;
   final RxBool showPaymentSection = false.obs;
   final RxDouble walletBalance = 0.0.obs;
   final TextEditingController amountController = TextEditingController();
@@ -28,23 +33,29 @@ class RedeemRequestController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    if (!_active) return;
     _fetchWalletBalance();
-    _fetchMonthlyRedeemCount();
+    _fetchMonthlyRedeemCount().catchError((Object error) {
+      if (_active) AppHelpers.showError(message: 'Unable to load request history.');
+    });
   }
 
   void _fetchWalletBalance() {
-    FirebaseFirestore.instance
+    _balanceWatch?.cancel();
+    _balanceWatch = FirebaseFirestore.instance
         .collection('users')
         .doc(currentUserUid)
         .snapshots()
         .listen((snapshot) {
-      if (snapshot.exists) {
+      if (_active && snapshot.exists) {
         walletBalance.value =
             (snapshot.data()?['availableWalletBalance'] ??
                     snapshot.data()?['walletBalance'] ??
                     0.0)
                 .toDouble();
       }
+    }, onError: (Object error) {
+      if (_active) walletBalance.value = 0;
     });
   }
 
@@ -59,14 +70,14 @@ class RedeemRequestController extends GetxController {
           isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth),
         )
         .get();
-    monthlyRedeemCount.value = snapshot.docs.length;
+    if (_active) monthlyRedeemCount.value = snapshot.docs.length;
   }
 
   bool get canRequestRedeem =>
       walletBalance.value >= minAmount && monthlyRedeemCount.value < 3;
 
   Future<void> requestRedeem() async {
-    if (!canRequestRedeem) return;
+    if (!_active || isLoading.value || !canRequestRedeem) return;
 
     final amount = double.tryParse(amountController.text.trim()) ?? 0;
     if (amount < minAmount || amount > maxAmount) {
@@ -118,13 +129,21 @@ class RedeemRequestController extends GetxController {
         throw StateError('Verified payout method was not returned.');
       }
 
+      if (!_active) return;
       final withdrawResult = await FirebaseFunctions.instance
           .httpsCallable('createWithdrawRequest')
           .call({'amount': amount, 'savedMethodId': methodId});
       final withdrawData =
           Map<String, dynamic>.from(withdrawResult.data as Map);
 
-      await _fetchMonthlyRedeemCount();
+      if (!_active) return;
+      // A refresh failure must not make a completed withdrawal look failed.
+      try {
+        await _fetchMonthlyRedeemCount();
+      } catch (_) {
+        if (_active) monthlyRedeemCount.value++;
+      }
+      if (!_active) return;
       if (Get.isDialogOpen == true || Get.isBottomSheetOpen == true) {
         Get.back();
       }
@@ -155,6 +174,7 @@ class RedeemRequestController extends GetxController {
 
   @override
   void onClose() {
+    _balanceWatch?.cancel();
     amountController.dispose();
     upiIdController.dispose();
     accountNumberController.dispose();

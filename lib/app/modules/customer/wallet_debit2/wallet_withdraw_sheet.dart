@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/widgets/form_controller_state.dart';
 /*import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'wallet_debit_controller.dart';
@@ -95,7 +96,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'wallet_debit_controller.dart';
 
-class WalletWithdrawShee extends StatelessWidget {
+class WalletWithdrawShee extends StatefulWidget {
   const WalletWithdrawShee({super.key});
 
   static void show() {
@@ -110,8 +111,17 @@ class WalletWithdrawShee extends StatelessWidget {
   }
 
   @override
+  State<WalletWithdrawShee> createState() => _WalletWithdrawSheeState();
+}
+
+class _WalletWithdrawSheeState
+    extends FormControllerState<WalletWithdrawShee, WalletDebitControlle> {
+  @override
+  WalletDebitControlle createController() => WalletDebitControlle();
+
+  @override
   Widget build(BuildContext context) {
-    final c = Get.put(WalletDebitControlle());
+    final c = controller;
 
     return SafeArea(
       child: Padding(

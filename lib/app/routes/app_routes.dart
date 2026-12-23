@@ -1,6 +1,5 @@
 import 'package:get/get.dart';
 import 'package:shopfinder/app/modules/auth/login_screen/login_screen.dart';
-import 'package:shopfinder/app/modules/auth/login_screen/login_screen_binding.dart';
 import 'package:shopfinder/app/modules/auth/user_profile_screen/UserProfileScreen.dart';
 import 'package:shopfinder/app/modules/auth/user_profile_screen/user_profile_binding.dart';
 import 'package:shopfinder/app/modules/customer/change_password_screen/change_password_binding.dart';
@@ -14,7 +13,6 @@ import 'package:shopfinder/app/modules/customer/view_products_screen/view_produc
 import 'package:shopfinder/app/modules/customer/view_products_screen/view_products_screen.dart';
 import 'package:shopfinder/app/modules/onboarding_screen/onboarding_binding.dart';
 import 'package:shopfinder/app/modules/onboarding_screen/onboarding_screen.dart';
-import 'package:shopfinder/app/modules/shopkeeper/add_product/add_product_binding.dart';
 import 'package:shopfinder/app/modules/shopkeeper/add_product/add_product_screen.dart';
 import 'package:shopfinder/app/modules/shopkeeper/create_shop/create_shop_binding.dart';
 import 'package:shopfinder/app/modules/shopkeeper/create_shop/create_shop_screen.dart';
@@ -141,7 +139,6 @@ class AppRoutes {
     GetPage(
       name: loginScreen,
       page: () => LoginScreen(),
-      binding: LoginScreenBinding(),
     ),
     GetPage(
       name: registerUser,
@@ -161,7 +158,6 @@ class AppRoutes {
     GetPage(
       name: addProduct,
       page: () => const AddProductScreen(),
-      binding: AddProductBinding(),
     ),
 
     GetPage(

@@ -1,3 +1,4 @@
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/modules/shopkeeper/shop_gallery/shop_gallery_controller.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +39,7 @@ class ShopGalleryController extends GetxController {
     return list;
   }
 
-  final String shopId = UserGlobal.instance.shopId!;
+  final String shopId = UserGlobal.instance.shopId ?? '';
 
   @override
   void onInit() {
@@ -47,6 +48,7 @@ class ShopGalleryController extends GetxController {
   }
 
   Future<void> loadShopImages() async {
+    if (isClosed || !validDocumentId(shopId)) return;
     isLoading.value = true;
     try {
       final doc =
@@ -54,6 +56,7 @@ class ShopGalleryController extends GetxController {
               .collection('shops')
               .doc(shopId)
               .get();
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
 
       if (doc.exists) {
         final data = doc.data()!;
@@ -62,6 +65,7 @@ class ShopGalleryController extends GetxController {
         currentGalleryUrls.assignAll(images.cast<String>());
       }
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         "Error",
         "Failed to load images: $e",
@@ -120,6 +124,11 @@ class ShopGalleryController extends GetxController {
   }
 
   Future<void> updateGallery() async {
+    if (isClosed) return;
+    if (!validDocumentId(shopId) || UserGlobal.instance.shopId != shopId) {
+      Get.snackbar('Shop unavailable', 'Reopen your dashboard and try again.');
+      return;
+    }
     if (logoFile.value == null && currentLogoUrl.value.isEmpty) {
       Get.snackbar(
         "Required",
@@ -150,11 +159,13 @@ class ShopGalleryController extends GetxController {
       }
 
       // Update Firestore
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
       await FirebaseFirestore.instance.collection('shops').doc(shopId).update({
         'shopLogo': newLogoUrl,
         'shopImages': finalGalleryUrls.take(5).toList(), // Max 5
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      if (isClosed || UserGlobal.instance.shopId != shopId) return;
 
       Get.snackbar(
         "Success",
@@ -173,6 +184,7 @@ class ShopGalleryController extends GetxController {
       galleryFiles.clear();
       logoFile.value = null;
     } catch (e) {
+      if (isClosed) return;
       Get.snackbar(
         "Error",
         "Failed to update images: $e",

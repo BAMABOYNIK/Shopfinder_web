@@ -1,4 +1,5 @@
 import 'web_upload_check.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 import 'public_media.dart';
 import 'media_adapter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -24,14 +25,16 @@ class ProductVideoService {
   static final _db = FirebaseFirestore.instance;
 
   static Future<ProductVideoQuota> getQuota(String shopId) async {
+    if (!validDocumentId(shopId)) return const ProductVideoQuota(0, 0);
     final shop = await _db.collection('shops').doc(shopId).get();
     final data = shop.data() ?? <String, dynamic>{};
     var limit = (data['videoLimit'] as num?)?.toInt() ?? 0;
-    if (limit == 0 && (data['activePackageId'] as String? ?? '').isNotEmpty) {
+    final packageId = data['activePackageId'];
+    if (limit == 0 && packageId is String && validDocumentId(packageId)) {
       final package =
           await _db
               .collection('packages')
-              .doc(data['activePackageId'] as String)
+              .doc(packageId)
               .get();
       limit = (package.data()?['videoLimit'] as num?)?.toInt() ?? 0;
     }

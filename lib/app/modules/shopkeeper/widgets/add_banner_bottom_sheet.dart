@@ -1,4 +1,5 @@
 import 'package:shopfinder/app/widgets/stable_network_image.dart';
+import 'package:shopfinder/app/utils/document_id.dart';
 // lib/customer_widgets/add_banner_bottom_sheet.dart
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -20,7 +21,13 @@ class AddBannerBottomSheet {
     required BuildContext context,
     required Function(String imageUrl) onSave,
   }) {
-    final TextEditingController urlController = TextEditingController();
+    final shopId = ShopGlobal.instance.shopId;
+    if (!validDocumentId(shopId)) {
+      Get.snackbar('Shop unavailable', 'Reopen your dashboard and try again.');
+      return;
+    }
+    var url = '';
+    var urlVersion = 0;
     XFile? pickedImage;
     bool isUploading = false;
     final FirestoreService firestore = FirestoreService();
@@ -117,15 +124,16 @@ class AddBannerBottomSheet {
                                 source: ImageSource.gallery,
 
                               );
-                              if (selectedImage != null) {
+                              if (context.mounted && selectedImage != null) {
                                 final croppedImage =
                                     await ImageCropHelper.cropBannerImage(
                                       selectedImage,
                                     );
 
-                                if (croppedImage != null) {
+                                if (context.mounted && croppedImage != null) {
                                   pickedImage = croppedImage;
-                                  urlController.clear();
+                                  url = '';
+                                  urlVersion++;
                                   setState(() {});
                                 }
                               }
@@ -214,7 +222,7 @@ class AddBannerBottomSheet {
                           ),
                           const SizedBox(height: 12),
                           TextField(
-                            controller: urlController,
+                            key: ValueKey(urlVersion),
                             decoration: InputDecoration(
                               labelText: "Image URL",
                               hintText: "https://example.com/banner.jpg",
@@ -231,8 +239,9 @@ class AddBannerBottomSheet {
                               ),
                             ),
                             keyboardType: TextInputType.url,
-                            onChanged: (_) {
-                              if (urlController.text.isNotEmpty) {
+                            onChanged: (value) {
+                              url = value;
+                              if (url.isNotEmpty) {
                                 pickedImage =
                                     null; // Clear uploaded image if URL entered
                               }
@@ -242,11 +251,11 @@ class AddBannerBottomSheet {
                           const SizedBox(height: 10),
 
                           // Preview for URL
-                          if (urlController.text.isNotEmpty)
+                          if (url.isNotEmpty)
                             ClipRRect(
                               borderRadius: BorderRadius.circular(16),
                               child: StableNetworkImage(
-                                urlController.text.trim(),
+                                url.trim(),
                                 height: 150,
                                 fit: BoxFit.cover,
                                 loadingBuilder: (
@@ -296,9 +305,9 @@ class AddBannerBottomSheet {
                           ElevatedButton(
                             onPressed:
                                 (pickedImage != null ||
-                                        (urlController.text.isNotEmpty &&
+                                        (url.isNotEmpty &&
                                             Uri.tryParse(
-                                                  urlController.text.trim(),
+                                                  url.trim(),
                                                 )?.isAbsolute ==
                                                 true))
                                     ? () async {
@@ -312,17 +321,18 @@ class AddBannerBottomSheet {
                                           finalImageUrl =
                                               await StorageService.uploadShopBanner(
                                                 pickedImage!,
-                                                ShopGlobal.instance.shopId,
+                                                shopId,
                                               );
                                         } else {
                                           // Direct URL from input
                                           finalImageUrl =
-                                              urlController.text.trim();
+                                              url.trim();
                                         }
 
+                                        if (ShopGlobal.instance.shopId != shopId) return;
                                         // Update Firestore: add banner URL to shop's banners array
                                         await firestore.updateShop(
-                                          ShopGlobal.instance.shopId,
+                                          shopId,
                                           {
                                             'banners': FieldValue.arrayUnion([
                                               finalImageUrl,
@@ -332,6 +342,7 @@ class AddBannerBottomSheet {
                                           },
                                         );
 
+                                        if (ShopGlobal.instance.shopId != shopId) return;
                                         // Update local global state
                                         ShopGlobal.instance.addBanner(
                                           finalImageUrl,
@@ -361,8 +372,10 @@ class AddBannerBottomSheet {
                                           colorText: Colors.white,
                                         );
                                       } finally {
-                                        setState(() => isUploading = false);
-                                        Navigator.pop(context);
+                                        if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+                                          setState(() => isUploading = false);
+                                          Navigator.pop(context);
+                                        }
                                       }
                                     }
                                     : null,
